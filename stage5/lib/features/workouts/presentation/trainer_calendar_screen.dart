@@ -7,6 +7,7 @@ import 'package:stage5/core/enums.dart';
 import 'package:stage5/core/release_canary_config.dart';
 import 'package:stage5/features/auth/presentation/app_entry_providers.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
+import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/programs/presentation/athlete_program_instance_providers.dart';
 import 'package:stage5/features/programs/presentation/enrollment_providers.dart';
@@ -122,14 +123,15 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
   Widget _buildFixedProgramCalendar(BuildContext context) {
     final athleteId = _selectedAthleteId;
     if (athleteId == null) {
-      return const Scaffold(body: Center(child: Text('No athlete selected')));
+      return const WorkspacePageScaffold(
+          body: Center(child: Text('No athlete selected')));
     }
     final programRepo = ref.watch(programRepositoryProvider);
     return FutureBuilder<Program?>(
       future: programRepo.getById(widget.programId!),
       builder: (context, snapshot) {
         final program = snapshot.data;
-        return Scaffold(
+        return WorkspacePageScaffold(
           appBar: AppBar(title: Text(program?.name ?? 'Program Calendar')),
           body: snapshot.connectionState != ConnectionState.done
               ? const Center(child: CircularProgressIndicator())
@@ -158,10 +160,11 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
     final uid = ref.watch(authStateProvider).value?.uid;
     final programsAsync = ref.watch(myEnrolledProgramsProvider);
     if (uid == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const WorkspacePageScaffold(
+          body: Center(child: CircularProgressIndicator()));
     }
     _selectedAthleteId = uid;
-    return Scaffold(
+    return WorkspacePageScaffold(
       appBar: AppBar(title: const Text('My Schedule')),
       body: programsAsync.when(
         data: (programs) {
@@ -213,7 +216,7 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
     final enrollmentsAsync = ref.watch(ownerEnrollmentsProvider);
     final programs = ref.watch(programsProvider).valueOrNull ?? [];
 
-    return Scaffold(
+    return WorkspacePageScaffold(
       appBar: AppBar(title: const Text('Athlete Calendar')),
       body: enrollmentsAsync.when(
         data: (enrollments) {

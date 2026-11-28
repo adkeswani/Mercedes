@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/programs/domain/athlete_program_instance.dart';
 import 'package:stage5/features/programs/presentation/athlete_program_instance_providers.dart';
 import 'package:stage5/features/programs/presentation/program_providers.dart';
@@ -16,7 +17,7 @@ class AthleteProgramsScreen extends ConsumerWidget {
     final instances = ref.watch(myAthleteProgramInstancesProvider);
     final backfill = ref.watch(myAthleteProgramInstanceBackfillStatusProvider);
 
-    return Scaffold(
+    return WorkspacePageScaffold(
       appBar: AppBar(title: const Text('My programs')),
       body: instances.when(
         loading: () => const Center(child: CircularProgressIndicator()),

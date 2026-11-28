@@ -7,8 +7,8 @@ Implemented in this slice:
 
 - A responsive authenticated web shell that separates athlete and trainer
   workspaces without introducing roles, claims, permissions, or identity
-  changes. Every signed-in user can switch modes from the top-right segmented
-  control.
+  changes. Every signed-in user can switch modes from the desktop top-right
+  segmented control or the phone navigation drawer.
 - Route-driven web context under `/athlete/...` and `/trainer/...`. Direct links
   select the corresponding workspace, while the root route restores the last
   browser selection from `localStorage` and otherwise defaults to Athlete.
@@ -95,10 +95,22 @@ Implemented in this slice:
   completion message atomically, without attempting message reads before
   the thread exists. Browser coverage exercises first reactions, replacements,
   removal, quick comments, and reactions to the latest comment.
-- Reusable, descriptive empty destinations remain for Progress and Messages
-  while those focused experiences are deferred.
-- The existing compact/mobile home and navigation remain unchanged below the
-  desktop breakpoint. Login and onboarding do not expose the workspace switch.
+- Progress opens a category selector with the implemented Climbing category;
+  Messages retains its descriptive empty destination.
+- Below 900 pixels, a hamburger drawer exposes the same mode-specific
+  destinations and athlete/trainer switch as the desktop NavigationRail.
+  Athlete destinations open their actual pages, with a single compact page
+  app bar. Trainer mode on phones shows a placeholder until mobile trainer
+  tools are implemented; the drawer can switch back to Athlete. Desktop
+  trainer destinations remain fully available.
+  Account identity, feedback, and sign out remain available in the drawer.
+  The root restores the selected mode at every width. Login and onboarding
+  do not expose workspace navigation.
+- Selecting Climbing preserves the Progress hub in the navigation stack.
+  The report's Back to Progress control also works for direct links.
+- The athlete dashboard contains today's workouts and the completion,
+  reaction, and comment activity feed only. Trainer tools live in the trainer
+  workspace; climbing charts live under Progress, not dashboard feature cards.
 - `TrainerClientRelationship` as the durable trainer roster and authorization
   boundary.
 - Trainer-owned relationship lifecycle operations with active and ended
@@ -353,13 +365,17 @@ competing draft writers against the same emulator fixtures.
 
 The unified integration suite includes `workspace_surfaces_canary_test.dart`.
 It retains the legacy identity, populated dashboard/library/calendar, dashboard
-control-state, and collapse/expand checks. After functional assertions pass,
+control-state, and collapse/expand checks. It also exercises every phone drawer
+destination, selected state, mode switching, and the Progress category hub and
+direct climbing route. After functional assertions pass,
 it captures the 14 legacy expanded/collapsed workspace screenshots alongside
 the climbing screenshots in the same validation artifact directory. Both
 browser paths use headless Chrome; no visible test window is expected.
+Additional phone captures cover both mode dashboards and drawers plus athlete
+progress categories and climbing charts.
 The exercise-types integration scenario also captures the standard, timed,
 legacy climbing-route, and AMRAP cards plus completion details after verifying
-the persisted results. Together the suite produces 21 PNGs. These captures use
+the persisted results. These captures use
 the completed workout's real read-only UI and settled frames, not synthetic
 screens or an additional browser execution.
 Surface diagnostics are enabled by the debug/emulator login seam for both
@@ -726,7 +742,11 @@ data and failure artifacts.
 
 ## Web workspace follow-ups
 
-Athlete Progress (`/athlete/progress`) includes only completed workouts with
+Athlete Progress (`/athlete/progress`) is the category hub, including for
+existing external links. It currently offers only **Climbing**, linking to
+`/athlete/progress/climbing`; no unimplemented categories are shown. The
+nested climbing route keeps Progress selected in both the rail and drawer.
+Climbing progress includes only completed workouts with
 the explicit types **Climbing - Power**, **Climbing - Endurance**,
 **Climbing - Conditioning**, or **Climbing - Limit**. Contents do not determine
 eligibility: general/legacy types are excluded even with climbing blocks,
@@ -849,5 +869,5 @@ Dashboard pagination beyond the bounded initial feed and
 Personal Best activity remain deferred. My programs is currently a read-only
 instance list and Workout history is a read-only chronological list; existing
 detail and completion routes remain available. Detail and edit flows continue
-to use their flat Stage 4-compatible routes, so existing deep links and mobile
-navigation remain unchanged.
+to use their flat Stage 4-compatible routes, so existing deep links remain
+available alongside the shared responsive workspace navigation.

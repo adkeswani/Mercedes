@@ -9,13 +9,14 @@ import 'package:stage5/core/web_workspace/web_workspace_mode.dart';
 import 'package:stage5/features/auth/domain/user_profile.dart';
 import 'package:stage5/features/auth/presentation/app_entry_providers.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
-import 'package:stage5/features/auth/presentation/home_screen.dart';
+import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/profile/presentation/feedback_dialog.dart';
 import 'package:stage5/features/profile/presentation/feedback_providers.dart';
 
 const webWorkspaceBreakpoint = 900.0;
 const webWorkspaceModeSwitcherKey = Key('web-workspace-mode-switcher');
 const webWorkspaceAccountIdentityKey = Key('web-workspace-account-identity');
+const webWorkspaceDrawerKey = Key('web-workspace-drawer');
 
 String webWorkspaceAccountIdentity({
   UserProfile? profile,
@@ -147,16 +148,9 @@ class ResponsiveAuthenticatedHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < webWorkspaceBreakpoint) {
-          return const HomeScreen();
-        }
-        return const KeyedSubtree(
-          key: authenticatedAppEntryKey,
-          child: _WebWorkspaceRedirect(),
-        );
-      },
+    return const KeyedSubtree(
+      key: authenticatedAppEntryKey,
+      child: _WebWorkspaceRedirect(),
     );
   }
 }
@@ -190,28 +184,19 @@ class AdaptiveWebWorkspaceRoute extends StatelessWidget {
     required this.mode,
     required this.destination,
     required this.webChild,
-    this.mobileChild = const HomeScreen(),
     super.key,
   });
 
   final WebWorkspaceMode mode;
   final WebWorkspaceDestination destination;
   final Widget webChild;
-  final Widget mobileChild;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < webWorkspaceBreakpoint) {
-          return mobileChild;
-        }
-        return WebWorkspaceShell(
-          mode: mode,
-          destination: destination,
-          child: webChild,
-        );
-      },
+    return WebWorkspaceShell(
+      mode: mode,
+      destination: destination,
+      child: webChild,
     );
   }
 }
@@ -233,6 +218,38 @@ class WebWorkspaceShell extends ConsumerStatefulWidget {
 }
 
 class _WebWorkspaceShellState extends ConsumerState<WebWorkspaceShell> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  void _navigate(String path) {
+    _scaffoldKey.currentState?.closeDrawer();
+    context.go(path);
+  }
+
+  Widget _modeSwitcher() {
+    return SegmentedButton<WebWorkspaceMode>(
+      key: webWorkspaceModeSwitcherKey,
+      showSelectedIcon: false,
+      segments: const [
+        ButtonSegment(
+          value: WebWorkspaceMode.athlete,
+          label: Text('Athlete'),
+          icon: Icon(Icons.directions_run),
+        ),
+        ButtonSegment(
+          value: WebWorkspaceMode.trainer,
+          label: Text('Trainer'),
+          icon: Icon(Icons.manage_accounts_outlined),
+        ),
+      ],
+      selected: {widget.mode},
+      onSelectionChanged: (selection) {
+        final mode = selection.single;
+        ref.read(webWorkspaceModeProvider.notifier).select(mode);
+        _navigate(mode.initialLocation);
+      },
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -275,89 +292,143 @@ class _WebWorkspaceShellState extends ConsumerState<WebWorkspaceShell> {
     final destinations = WebWorkspaceDestination.forMode(widget.mode);
     final selectedIndex = destinations.indexOf(widget.destination);
 
-    return Scaffold(
-      key: authenticatedAppEntryKey,
-      appBar: AppBar(
-        title: Text('Mercedes · ${widget.mode.label} workspace'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: SegmentedButton<WebWorkspaceMode>(
-              key: webWorkspaceModeSwitcherKey,
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: WebWorkspaceMode.athlete,
-                  label: Text('Athlete'),
-                  icon: Icon(Icons.directions_run),
+    return LayoutBuilder(builder: (context, constraints) {
+      final mobile = constraints.maxWidth < webWorkspaceBreakpoint;
+      return KeyedSubtree(
+        key: authenticatedAppEntryKey,
+        child: Scaffold(
+          key: _scaffoldKey,
+          drawer: mobile
+              ? Drawer(
+                  key: webWorkspaceDrawerKey,
+                  child: SafeArea(
+                    child: ListView(
+                      padding: const EdgeInsets.all(12),
+                      children: [
+                        Text('Mercedes',
+                            style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: 12),
+                        _modeSwitcher(),
+                        const SizedBox(height: 12),
+                        Semantics(
+                          key: webWorkspaceAccountIdentityKey,
+                          label: 'Signed in as $accountIdentity',
+                          child: Text(accountIdentity),
+                        ),
+                        const Divider(),
+                        for (final destination in destinations)
+                          ListTile(
+                            key: Key(
+                                'workspace-destination-${destination.name}'),
+                            selected: destination == widget.destination,
+                            leading: Icon(destination == widget.destination
+                                ? destination.selectedIcon
+                                : destination.icon),
+                            title: Text(destination.label),
+                            onTap: () => _navigate(destination.path),
+                          ),
+                        const Divider(),
+                        ListTile(
+                          leading: const Icon(Icons.feedback_outlined),
+                          title: const Text('Send feedback'),
+                          onTap: () {
+                            _scaffoldKey.currentState?.closeDrawer();
+                            _showFeedback(context);
+                          },
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.logout),
+                          title: const Text('Sign out'),
+                          onTap: () {
+                            _scaffoldKey.currentState?.closeDrawer();
+                            ref.read(authRepositoryProvider).signOut();
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : null,
+          appBar: mobile
+              ? null
+              : AppBar(
+                  title: Text('Mercedes · ${widget.mode.label} workspace'),
+                  actions: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: _modeSwitcher(),
+                    ),
+                    const SizedBox(width: 8),
+                    Semantics(
+                      key: webWorkspaceAccountIdentityKey,
+                      label: 'Signed in as $accountIdentity',
+                      child: Tooltip(
+                        message: 'Signed in as $accountIdentity',
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 180),
+                          child: Text(
+                            accountIdentity,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.feedback_outlined),
+                      tooltip: 'Send feedback',
+                      onPressed: () => _showFeedback(context),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.logout),
+                      tooltip: 'Sign out',
+                      onPressed: () =>
+                          ref.read(authRepositoryProvider).signOut(),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                 ),
-                ButtonSegment(
-                  value: WebWorkspaceMode.trainer,
-                  label: Text('Trainer'),
-                  icon: Icon(Icons.manage_accounts_outlined),
+          body: mobile
+              ? WorkspacePageChrome(
+                  title: widget.destination.label,
+                  openDrawer: () => _scaffoldKey.currentState?.openDrawer(),
+                  child: widget.mode == WebWorkspaceMode.trainer
+                      ? const WorkspacePageScaffold(
+                          body: WebWorkspacePlaceholder(
+                            icon: Icons.manage_accounts_outlined,
+                            title: 'Trainer workspace',
+                            description:
+                                'Trainer tools on mobile are not available yet. Use the desktop site, or switch back to Athlete in the navigation menu.',
+                          ),
+                        )
+                      : widget.child,
+                )
+              : Row(
+                  children: [
+                    NavigationRail(
+                      extended: true,
+                      minExtendedWidth: 224,
+                      selectedIndex: selectedIndex,
+                      onDestinationSelected: (index) {
+                        _navigate(destinations[index].path);
+                      },
+                      destinations: [
+                        for (final destination in destinations)
+                          NavigationRailDestination(
+                            icon: Icon(destination.icon),
+                            selectedIcon: Icon(destination.selectedIcon),
+                            label: Text(destination.label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: widget.child),
+                  ],
                 ),
-              ],
-              selected: {widget.mode},
-              onSelectionChanged: (selection) {
-                final mode = selection.single;
-                ref.read(webWorkspaceModeProvider.notifier).select(mode);
-                context.go(mode.initialLocation);
-              },
-            ),
-          ),
-          const SizedBox(width: 8),
-          Semantics(
-            key: webWorkspaceAccountIdentityKey,
-            label: 'Signed in as $accountIdentity',
-            child: Tooltip(
-              message: 'Signed in as $accountIdentity',
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Text(
-                  accountIdentity,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            icon: const Icon(Icons.feedback_outlined),
-            tooltip: 'Send feedback',
-            onPressed: () => _showFeedback(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Sign out',
-            onPressed: () => ref.read(authRepositoryProvider).signOut(),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Row(
-        children: [
-          NavigationRail(
-            extended: true,
-            minExtendedWidth: 224,
-            selectedIndex: selectedIndex,
-            onDestinationSelected: (index) {
-              context.go(destinations[index].path);
-            },
-            destinations: [
-              for (final destination in destinations)
-                NavigationRailDestination(
-                  icon: Icon(destination.icon),
-                  selectedIcon: Icon(destination.selectedIcon),
-                  label: Text(destination.label),
-                ),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: widget.child),
-        ],
-      ),
-    );
+        ),
+      );
+    });
   }
 
   Future<void> _showFeedback(BuildContext context) async {

@@ -115,7 +115,7 @@ void main() {
       'authenticated application',
       () => find.byKey(authenticatedAppEntryKey).evaluate().isNotEmpty,
     );
-    mountedAppRouter(tester).go('/athlete/progress');
+    mountedAppRouter(tester).go('/athlete/progress/climbing');
     await wait(
       'progress surface',
       () => find
@@ -451,7 +451,7 @@ void main() {
     expect(find.textContaining('Grade V9'), findsNothing);
     expect(find.text('Mark as Completed'), findsNothing);
     expect(find.textContaining('permission-denied'), findsNothing);
-    mountedAppRouter(tester).go('/athlete/progress');
+    mountedAppRouter(tester).go('/athlete/progress/climbing');
     await wait(
       'return to progress',
       () => summary('sessions', '2').evaluate().isNotEmpty,

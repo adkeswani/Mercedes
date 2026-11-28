@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/progress/domain/climbing_progress.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_providers.dart';
 import 'package:stage5/features/progress/presentation/progress_line_chart.dart';
@@ -80,10 +81,21 @@ class _ClimbingProgressScreenState
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(climbingProgressProvider(_range));
-    return Scaffold(
+    return WorkspacePageScaffold(
       appBar: AppBar(
-        title: const Text('Progress'),
+        title: const Text('Climbing progress'),
         actions: [
+          IconButton(
+            tooltip: 'Back to Progress',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/athlete/progress');
+              }
+            },
+          ),
           IconButton(
             tooltip: 'Refresh progress',
             onPressed: _refresh,

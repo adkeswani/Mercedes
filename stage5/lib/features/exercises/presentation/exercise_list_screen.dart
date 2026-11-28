@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
+import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/exercises/domain/exercise_template.dart';
 import 'package:stage5/features/exercises/presentation/exercise_providers.dart';
 import 'package:stage5/features/library/domain/library_metadata.dart';
@@ -26,7 +27,7 @@ class ExerciseListScreen extends ConsumerWidget {
     );
     final userId = ref.watch(authStateProvider).valueOrNull?.uid;
 
-    return Scaffold(
+    return WorkspacePageScaffold(
       appBar: AppBar(title: const Text('Instruction Library')),
       body: exercisesAsync.when(
         data: (exercises) {

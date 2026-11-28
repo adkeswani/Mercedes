@@ -11,7 +11,10 @@ import 'package:integration_test/integration_test.dart';
 import 'package:stage5/app.dart';
 import 'package:stage5/core/browser_smoke_config.dart';
 import 'package:stage5/core/web_workspace/web_workspace_mode.dart';
+import 'package:stage5/features/auth/presentation/home_screen.dart';
 import 'package:stage5/features/auth/presentation/web_workspace_shell.dart';
+import 'package:stage5/features/progress/presentation/climbing_progress_screen.dart';
+import 'package:stage5/features/progress/presentation/progress_hub_screen.dart';
 import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_providers.dart';
 import 'package:stage5/features/workouts/data/workout_local_day.dart';
 import 'package:stage5/main.dart' as app;
@@ -367,6 +370,106 @@ void main() {
         }
       }
 
+      Future<void> openDrawer() async {
+        await wait('phone navigation button',
+            () => find.byTooltip('Open navigation').evaluate().isNotEmpty);
+        await tester.tap(find.byTooltip('Open navigation'));
+        await tester.pumpAndSettle();
+        await wait(
+            'phone drawer',
+            () =>
+                find.byKey(webWorkspaceModeSwitcherKey).evaluate().isNotEmpty);
+      }
+
+      Future<void> openPhoneDestination(
+          WebWorkspaceDestination destination) async {
+        await openDrawer();
+        final tile =
+            find.byKey(Key('workspace-destination-${destination.name}'));
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(mountedAppRouter(tester).routeInformationProvider.value.uri.path,
+            destination.path);
+        expect(find.byKey(webWorkspaceModeSwitcherKey), findsNothing);
+        if (destination.mode == WebWorkspaceMode.trainer) {
+          expect(find.text('Trainer workspace'), findsOneWidget);
+        }
+        expect(find.byType(NavigationRail), findsNothing);
+        expect(find.byType(AppBar), findsOneWidget);
+        await openDrawer();
+        expect(tester.widget<ListTile>(tile).selected, isTrue);
+        await tester.tapAt(const Offset(380, 400));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openClimbingCategory() async {
+        await openPhoneDestination(WebWorkspaceDestination.athleteProgress);
+        expect(find.byType(ProgressHubScreen), findsOneWidget);
+        expect(find.byType(ClimbingProgressScreen), findsNothing);
+        expect(find.text('Strength'), findsNothing);
+        expect(find.text('Endurance'), findsNothing);
+        await tester.tap(find.byKey(const Key('progress-category-climbing')));
+        await tester.pumpAndSettle();
+        expect(mountedAppRouter(tester).routeInformationProvider.value.uri.path,
+            '/athlete/progress/climbing');
+        expect(find.byType(ClimbingProgressScreen), findsOneWidget);
+        expect(find.byTooltip('Refresh progress'), findsOneWidget);
+        await openDrawer();
+        expect(
+            tester
+                .widget<ListTile>(find
+                    .byKey(const Key('workspace-destination-athleteProgress')))
+                .selected,
+            isTrue);
+        await tester.tapAt(const Offset(380, 400));
+        await tester.pumpAndSettle();
+      }
+
+      await binding.setSurfaceSize(const Size(390, 844));
+      try {
+        mountedAppRouter(tester).go(mode.initialLocation);
+        await tester.pumpAndSettle();
+        final mobileDestinations = WebWorkspaceDestination.forMode(mode);
+        for (final destination in mobileDestinations) {
+          await openPhoneDestination(destination);
+          if (destination != WebWorkspaceDestination.athleteToday) {
+            expect(find.byType(HomeScreenContent), findsNothing);
+          } else {
+            expect(find.text('Trainer Tools'), findsNothing);
+            expect(find.text('Climbing progress'), findsNothing);
+          }
+        }
+        await openDrawer();
+        final otherMode = mode == WebWorkspaceMode.athlete
+            ? WebWorkspaceMode.trainer
+            : WebWorkspaceMode.athlete;
+        await tester.tap(find.text(otherMode.label));
+        await tester.pumpAndSettle();
+        expect(mountedAppRouter(tester).routeInformationProvider.value.uri.path,
+            otherMode.initialLocation);
+        expect(find.byKey(webWorkspaceModeSwitcherKey), findsNothing);
+        await openDrawer();
+        for (final destination in WebWorkspaceDestination.forMode(otherMode)) {
+          expect(find.byKey(Key('workspace-destination-${destination.name}')),
+              findsOneWidget);
+        }
+        await tester.tap(find.text(mode.label));
+        await tester.pumpAndSettle();
+        expect(mountedAppRouter(tester).routeInformationProvider.value.uri.path,
+            mode.initialLocation);
+        if (role == BrowserSmokeIdentityRole.athlete) {
+          await openClimbingCategory();
+          mountedAppRouter(tester).go('/athlete/progress/climbing');
+          await tester.pumpAndSettle();
+          expect(find.byType(ClimbingProgressScreen), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        await binding.setSurfaceSize(null);
+        await tester.pumpAndSettle();
+      }
+
       // Capture only after all functional checks, so a screenshot handshake
       // cannot strand an unfinished scenario.
       await waits.captureAfterAssertions('workspace screenshots', () async {
@@ -400,6 +503,25 @@ void main() {
             await tester.tapAt(const Offset(10, 10));
             await tester.pumpAndSettle();
           }
+        }
+        await binding.setSurfaceSize(const Size(390, 844));
+        try {
+          mountedAppRouter(tester).go(mode.initialLocation);
+          await tester.pumpAndSettle();
+          await binding.takeScreenshot('$identity-mobile-dashboard');
+          await openDrawer();
+          await binding.takeScreenshot('$identity-mobile-navigation');
+          await tester.tapAt(const Offset(380, 400));
+          await tester.pumpAndSettle();
+          if (role == BrowserSmokeIdentityRole.athlete) {
+            await openPhoneDestination(WebWorkspaceDestination.athleteProgress);
+            await binding.takeScreenshot('athlete-mobile-progress-categories');
+            await openClimbingCategory();
+            await binding.takeScreenshot('athlete-mobile-climbing-progress');
+          }
+        } finally {
+          await binding.setSurfaceSize(null);
+          await tester.pumpAndSettle();
         }
       });
     } finally {

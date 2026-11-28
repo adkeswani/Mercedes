@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/programs/domain/athlete_program_instance.dart';
 import 'package:stage5/features/programs/presentation/athlete_program_instance_providers.dart';
 import 'package:stage5/features/programs/presentation/program_providers.dart';
@@ -53,7 +54,7 @@ class _TrainerClientWorkspaceScreenState
     final relationshipsAsync = ref.watch(trainerClientsProvider);
     final namesAsync = ref.watch(activeTrainerClientNamesProvider);
 
-    return Scaffold(
+    return WorkspacePageScaffold(
       appBar: AppBar(
         title: const Text('Clients'),
         actions: [
@@ -218,10 +219,7 @@ class _AllTab extends ConsumerWidget {
     final isLoading = scheduleAsync.isLoading ||
         programsAsync.isLoading ||
         activityAsync.isLoading;
-    if (isLoading &&
-        schedule.isEmpty &&
-        programs.isEmpty &&
-        activity.isEmpty) {
+    if (isLoading && schedule.isEmpty && programs.isEmpty && activity.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -230,7 +228,8 @@ class _AllTab extends ConsumerWidget {
       children: [
         _SummaryCard(
           icon: Icons.calendar_month_outlined,
-          label: 'Scheduled workouts (next ${clientWorkspaceScheduleLookaheadDays}d / '
+          label:
+              'Scheduled workouts (next ${clientWorkspaceScheduleLookaheadDays}d / '
               'last ${clientWorkspaceScheduleLookbackDays}d)',
           count: schedule.length,
         ),

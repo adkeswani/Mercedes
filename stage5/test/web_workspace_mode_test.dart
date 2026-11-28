@@ -1,4 +1,5 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,13 +10,35 @@ import 'package:stage5/core/routing/router.dart';
 import 'package:stage5/core/web_workspace/pending_web_workspace_route.dart';
 import 'package:stage5/core/web_workspace/web_workspace_mode.dart';
 import 'package:stage5/core/web_workspace/web_workspace_preference.dart';
+import 'package:stage5/features/auth/data/auth_repository.dart';
+import 'package:stage5/features/auth/data/user_profile_repository.dart';
 import 'package:stage5/features/auth/presentation/app_entry_providers.dart';
+import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/auth/presentation/home_screen.dart';
 import 'package:stage5/features/auth/presentation/web_workspace_shell.dart';
+import 'package:stage5/features/exercises/presentation/exercise_list_screen.dart';
+import 'package:stage5/features/exercises/presentation/exercise_providers.dart';
+import 'package:stage5/features/profile/presentation/feedback_providers.dart';
+import 'package:stage5/features/progress/presentation/climbing_progress_screen.dart';
+import 'package:stage5/features/progress/presentation/progress_hub_screen.dart';
+import 'package:stage5/features/programs/data/program_repository.dart';
+import 'package:stage5/features/programs/presentation/athlete_program_instance_providers.dart';
+import 'package:stage5/features/programs/presentation/athlete_programs_screen.dart';
+import 'package:stage5/features/programs/presentation/enrollment_providers.dart';
+import 'package:stage5/features/programs/presentation/program_list_screen.dart';
+import 'package:stage5/features/programs/presentation/program_providers.dart';
+import 'package:stage5/features/relationships/presentation/trainer_client_relationship_providers.dart';
+import 'package:stage5/features/relationships/presentation/trainer_client_workspace_screen.dart';
 import 'package:stage5/features/trainer_dashboard/domain/trainer_activity_event.dart';
 import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_providers.dart';
+import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_screen.dart';
 import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
+import 'package:stage5/features/workouts/presentation/athlete_workout_history_screen.dart';
+import 'package:stage5/features/workouts/presentation/calendar_screen.dart';
+import 'package:stage5/features/workouts/presentation/trainer_calendar_screen.dart';
 import 'package:stage5/features/workouts/presentation/workout_instance_providers.dart';
+import 'package:stage5/features/workouts/presentation/workout_list_screen.dart';
+import 'package:stage5/features/workouts/presentation/workout_providers.dart';
 
 final _testAppEntryStateProvider =
     StateProvider<AppEntryState>((ref) => AppEntryState.signedOut);
@@ -273,6 +296,8 @@ void main() {
       expect(find.text('Comments'), findsOneWidget);
       expect(find.text('Reactions'), findsOneWidget);
       expect(find.text('My Schedule'), findsNothing);
+      expect(find.text('Trainer Tools'), findsNothing);
+      expect(find.text('Climbing progress'), findsNothing);
       expect(find.byKey(webWorkspaceModeSwitcherKey), findsOneWidget);
       expect(find.text('Athlete'), findsOneWidget);
       expect(find.text('Trainer'), findsOneWidget);
@@ -325,57 +350,230 @@ void main() {
       );
     });
 
-    testWidgets('mobile trainer tools link to the Instruction Library',
-        (tester) async {
-      _setViewport(tester, const Size(390, 844));
-      final container = _readyContainer(_FakeWebWorkspacePreference());
-      addTearDown(container.dispose);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(home: Scaffold(body: HomeScreenContent())),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Instruction Library'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Instruction Library'), findsOneWidget);
-      expect(find.text('Create and manage reusable instructions and videos'),
-          findsOneWidget);
-      expect(find.text('Exercise Library'), findsNothing);
-    });
-
-    testWidgets('mobile route keeps the existing fallback and hides the switch',
+    testWidgets('phone drawer opens actual destinations and switches mode',
         (tester) async {
       _setViewport(tester, const Size(390, 844));
       final preference = _FakeWebWorkspacePreference();
-
+      final container = _readyContainer(preference);
+      addTearDown(container.dispose);
+      final router = container.read(routerProvider);
+      router.go('/athlete/today');
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            webWorkspacePreferenceProvider.overrideWithValue(preference),
-          ],
-          child: const MaterialApp(
-            home: AdaptiveWebWorkspaceRoute(
-              mode: WebWorkspaceMode.trainer,
-              destination: WebWorkspaceDestination.trainerDashboard,
-              webChild: Text('desktop workspace'),
-              mobileChild: Text(
-                'existing mobile navigation',
-                key: Key('mobile-fallback'),
-              ),
-            ),
-          ),
+        UncontrolledProviderScope(
+          container: container,
+          child: const MercedesApp(),
         ),
       );
       await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('mobile-fallback')), findsOneWidget);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byType(HomeScreenContent), findsOneWidget);
+      final dashboardScroll = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(HomeScreenContent),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      dashboardScroll.jumpTo(dashboardScroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.text('Trainer Tools'), findsNothing);
+      expect(find.text('Climbing progress'), findsNothing);
+      expect(find.text('Instruction Library'), findsNothing);
+      expect(find.text('Workout Templates'), findsNothing);
+      dashboardScroll.jumpTo(0);
+      await tester.pumpAndSettle();
       expect(find.byKey(webWorkspaceModeSwitcherKey), findsNothing);
-      expect(preference.writes, isEmpty);
+      final pageTypes = <WebWorkspaceDestination, Type>{
+        WebWorkspaceDestination.athleteCalendar: CalendarScreen,
+        WebWorkspaceDestination.athletePrograms: AthleteProgramsScreen,
+        WebWorkspaceDestination.athleteHistory: AthleteWorkoutHistoryScreen,
+        WebWorkspaceDestination.athleteProgress: ProgressHubScreen,
+        WebWorkspaceDestination.athleteMessages: WebWorkspacePlaceholder,
+        WebWorkspaceDestination.athleteToday: HomeScreenContent,
+        WebWorkspaceDestination.trainerClients: TrainerClientWorkspaceScreen,
+        WebWorkspaceDestination.trainerExercises: ExerciseListScreen,
+        WebWorkspaceDestination.trainerWorkouts: WorkoutListScreen,
+        WebWorkspaceDestination.trainerPrograms: ProgramListScreen,
+        WebWorkspaceDestination.trainerCalendar: TrainerCalendarScreen,
+        WebWorkspaceDestination.trainerDashboard: TrainerDashboardScreen,
+      };
+      for (final mode in WebWorkspaceMode.values) {
+        if (mode == WebWorkspaceMode.trainer) {
+          await tester.tap(find.byTooltip('Open navigation'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Trainer'));
+          await tester.pumpAndSettle();
+          expect(router.routeInformationProvider.value.uri.path,
+              mode.initialLocation);
+          expect(container.read(webWorkspaceModeProvider), mode);
+          expect(find.byKey(webWorkspaceModeSwitcherKey), findsNothing);
+        }
+        final destinations = WebWorkspaceDestination.forMode(mode);
+        for (final destination in destinations) {
+          await tester.tap(find.byTooltip('Open navigation'));
+          await tester.pumpAndSettle();
+          for (final item in destinations) {
+            expect(find.byKey(Key('workspace-destination-${item.name}')),
+                findsOneWidget);
+          }
+          expect(find.text('Send feedback'), findsOneWidget);
+          expect(find.text('Sign out'), findsOneWidget);
+          final item =
+              find.byKey(Key('workspace-destination-${destination.name}'));
+          await tester.ensureVisible(item);
+          await tester.tap(item);
+          try {
+            await tester.pumpAndSettle();
+          } catch (error) {
+            throw StateError('Opening ${destination.path}: $error');
+          }
+          expect(
+              router.routeInformationProvider.value.uri.path, destination.path);
+          expect(
+              find.byType(mode == WebWorkspaceMode.trainer
+                  ? WebWorkspacePlaceholder
+                  : pageTypes[destination]!),
+              findsOneWidget);
+          if (mode == WebWorkspaceMode.trainer) {
+            expect(find.text('Trainer workspace'), findsOneWidget);
+            expect(find.byType(TrainerDashboardScreen), findsNothing);
+          }
+          expect(find.byType(AppBar), findsOneWidget);
+          expect(find.byKey(webWorkspaceModeSwitcherKey), findsNothing);
+          expect(find.byType(NavigationRail), findsNothing);
+          await tester.tap(find.byTooltip('Open navigation'));
+          await tester.pumpAndSettle();
+          expect(tester.widget<ListTile>(item).selected, isTrue);
+          await tester.tapAt(const Offset(380, 400));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      }
+      await tester.tap(find.byTooltip('Open navigation'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Athlete'));
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.path, '/athlete/today');
+      expect(
+          container.read(webWorkspaceModeProvider), WebWorkspaceMode.athlete);
+      expect(preference.writes, ['trainer', 'athlete']);
+    });
+
+    for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+      testWidgets(
+          'progress hub and nested climbing route at width ${size.width}',
+          (tester) async {
+        _setViewport(tester, size);
+        final container = _readyContainer(_FakeWebWorkspacePreference());
+        addTearDown(container.dispose);
+        final router = container.read(routerProvider);
+        router.go('/athlete/progress');
+        await tester.pumpWidget(UncontrolledProviderScope(
+          container: container,
+          child: const MercedesApp(),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.byType(ProgressHubScreen), findsOneWidget);
+        expect(find.byType(ClimbingProgressScreen), findsNothing);
+        expect(find.text('Choose a category'), findsOneWidget);
+        expect(find.text('Strength'), findsNothing);
+        expect(find.text('Endurance'), findsNothing);
+        await tester.tap(find.byKey(const Key('progress-category-climbing')));
+        await tester.pumpAndSettle();
+        expect(router.routeInformationProvider.value.uri.path,
+            '/athlete/progress/climbing');
+        expect(find.byType(ClimbingProgressScreen), findsOneWidget);
+        expect(find.byType(ProgressHubScreen), findsNothing);
+        expect(find.byTooltip('Refresh progress'), findsOneWidget);
+        expect(router.canPop(), isTrue);
+        await tester.tap(find.byTooltip('Back to Progress'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ProgressHubScreen), findsOneWidget);
+        await tester.tap(find.byKey(const Key('progress-category-climbing')));
+        await tester.pumpAndSettle();
+        if (size.width < webWorkspaceBreakpoint) {
+          expect(find.byType(AppBar), findsOneWidget);
+          await tester.tap(find.byTooltip('Open navigation'));
+          await tester.pumpAndSettle();
+          final progress =
+              find.byKey(const Key('workspace-destination-athleteProgress'));
+          expect(tester.widget<ListTile>(progress).selected, isTrue);
+          await tester.tap(progress);
+          await tester.pumpAndSettle();
+        } else {
+          final rail =
+              tester.widget<NavigationRail>(find.byType(NavigationRail));
+          expect(
+              rail.selectedIndex,
+              WebWorkspaceDestination.forMode(WebWorkspaceMode.athlete)
+                  .indexOf(WebWorkspaceDestination.athleteProgress));
+          await tester.tap(find.text('Progress'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(ProgressHubScreen), findsOneWidget);
+        router.go('/athlete/progress/climbing');
+        await tester.pumpAndSettle();
+        expect(find.byType(ClimbingProgressScreen), findsOneWidget);
+        await tester.tap(find.byTooltip('Back to Progress'));
+        await tester.pumpAndSettle();
+        expect(router.routeInformationProvider.value.uri.path,
+            '/athlete/progress');
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('phone root restores trainer instead of athlete dashboard',
+        (tester) async {
+      _setViewport(tester, const Size(390, 844));
+      final container = _readyContainer(_FakeWebWorkspacePreference('trainer'));
+      addTearDown(container.dispose);
+      final router = container.read(routerProvider);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MercedesApp(),
+      ));
+      await tester.pumpAndSettle();
+      expect(
+          router.routeInformationProvider.value.uri.path, '/trainer/dashboard');
+      expect(find.byType(WebWorkspacePlaceholder), findsOneWidget);
+      expect(find.byType(TrainerDashboardScreen), findsNothing);
+      expect(find.byType(HomeScreenContent), findsNothing);
+      expect(find.byType(AppBar), findsOneWidget);
+    });
+
+    testWidgets('phone feedback and sign out close the drawer', (tester) async {
+      _setViewport(tester, const Size(390, 844));
+      final container = _readyContainer(_FakeWebWorkspacePreference());
+      addTearDown(container.dispose);
+      container.read(routerProvider).go('/athlete/progress');
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MercedesApp(),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Open navigation'));
+      await tester.pumpAndSettle();
+      final feedback = find.text('Send feedback');
+      await tester.ensureVisible(feedback);
+      await tester.tap(feedback);
+      await tester.pumpAndSettle();
+      expect(find.byKey(webWorkspaceModeSwitcherKey), findsNothing);
+      expect(find.text('Sign in to send feedback.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Open navigation'));
+      await tester.pumpAndSettle();
+      final signOut = find.text('Sign out');
+      await tester.ensureVisible(signOut);
+      await tester.tap(signOut);
+      await tester.pumpAndSettle();
+      expect(find.byKey(webWorkspaceModeSwitcherKey), findsNothing);
+      expect(
+          (container.read(authRepositoryProvider) as _WorkspaceAuthRepository)
+              .signOutCalls,
+          1);
     });
 
     testWidgets('signed-out web entry does not show the mode switch',
@@ -408,6 +606,28 @@ ProviderContainer _readyContainer(
   return ProviderContainer(
     overrides: [
       appEntryStateProvider.overrideWithValue(AppEntryState.ready),
+      authRepositoryProvider.overrideWithValue(_WorkspaceAuthRepository()),
+      feedbackRepositoryProvider.overrideWithValue(null),
+      authStateProvider.overrideWith((ref) => Stream.value(_WorkspaceUser())),
+      userProfileProvider.overrideWith((ref) => Stream.value(null)),
+      userProfileRepositoryProvider.overrideWithValue(
+        UserProfileRepository(firestore: FakeFirebaseFirestore()),
+      ),
+      programRepositoryProvider.overrideWithValue(
+        ProgramRepository(firestore: FakeFirebaseFirestore()),
+      ),
+      myEnrolledProgramsProvider.overrideWith((ref) => Future.value([])),
+      ownerEnrollmentsProvider.overrideWith((ref) => Stream.value([])),
+      athleteCalendarProvider.overrideWith((ref, range) => Stream.value([])),
+      athleteScheduleProvider.overrideWith((ref, range) => Stream.value([])),
+      athleteWorkoutHistoryProvider.overrideWith((ref) => Stream.value([])),
+      myAthleteProgramInstancesProvider.overrideWith((ref) => Stream.value([])),
+      trainerClientsProvider.overrideWith((ref) => Stream.value([])),
+      activeTrainerClientNamesProvider.overrideWith((ref) => Future.value({})),
+      exerciseTemplatesProvider.overrideWith((ref) => Stream.value([])),
+      workoutTemplatesProvider.overrideWith((ref) => Stream.value([])),
+      programsProvider.overrideWith((ref) => Stream.value([])),
+      programFoldersProvider.overrideWith((ref) => Stream.value([])),
       webWorkspacePreferenceProvider.overrideWithValue(preference),
       trainerDashboardProvider.overrideWith(
         (ref) => Future.value(
@@ -440,5 +660,25 @@ class _FakeWebWorkspacePreference implements WebWorkspacePreference {
   void write(String mode) {
     value = mode;
     writes.add(mode);
+  }
+}
+
+class _WorkspaceUser extends Fake implements User {
+  @override
+  String get uid => 'workspace-user';
+  @override
+  String? get email => 'workspace@example.test';
+  @override
+  String? get displayName => 'Workspace User';
+  @override
+  String? get photoURL => null;
+}
+
+class _WorkspaceAuthRepository extends Fake implements AuthRepository {
+  int signOutCalls = 0;
+
+  @override
+  Future<void> signOut() async {
+    signOutCalls++;
   }
 }

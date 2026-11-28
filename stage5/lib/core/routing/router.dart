@@ -10,6 +10,7 @@ import 'package:stage5/features/auth/presentation/home_screen.dart';
 import 'package:stage5/features/auth/presentation/login_screen.dart';
 import 'package:stage5/features/auth/presentation/onboarding_screen.dart';
 import 'package:stage5/features/auth/presentation/web_workspace_shell.dart';
+import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/exercises/presentation/exercise_detail_screen.dart';
 import 'package:stage5/features/exercises/presentation/exercise_form_screen.dart';
 import 'package:stage5/features/exercises/presentation/exercise_list_screen.dart';
@@ -19,6 +20,7 @@ import 'package:stage5/features/programs/presentation/program_builder_screen.dar
 import 'package:stage5/features/programs/presentation/program_list_screen.dart';
 import 'package:stage5/features/programs/presentation/roster_athletes_screen.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_screen.dart';
+import 'package:stage5/features/progress/presentation/progress_hub_screen.dart';
 import 'package:stage5/features/relationships/presentation/trainer_client_workspace_screen.dart';
 import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_screen.dart';
 import 'package:stage5/features/workouts/presentation/athlete_workout_history_screen.dart';
@@ -190,8 +192,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdaptiveWebWorkspaceRoute(
           mode: WebWorkspaceMode.athlete,
           destination: WebWorkspaceDestination.athleteToday,
-          webChild: HomeScreenContent(
-            showTrainerTools: false,
+          webChild: WorkspacePageScaffold(
+            body: HomeScreenContent(),
           ),
         ),
       ),
@@ -224,20 +226,31 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdaptiveWebWorkspaceRoute(
           mode: WebWorkspaceMode.athlete,
           destination: WebWorkspaceDestination.athleteProgress,
-          webChild: ClimbingProgressScreen(),
-          mobileChild: ClimbingProgressScreen(),
+          webChild: ProgressHubScreen(),
         ),
+        routes: [
+          GoRoute(
+            path: 'climbing',
+            builder: (context, state) => const AdaptiveWebWorkspaceRoute(
+              mode: WebWorkspaceMode.athlete,
+              destination: WebWorkspaceDestination.athleteProgress,
+              webChild: ClimbingProgressScreen(),
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: '/athlete/messages',
         builder: (context, state) => const AdaptiveWebWorkspaceRoute(
           mode: WebWorkspaceMode.athlete,
           destination: WebWorkspaceDestination.athleteMessages,
-          webChild: WebWorkspacePlaceholder(
-            icon: Icons.chat_bubble_outline,
-            title: 'Messages',
-            description:
-                'Trainer and athlete conversations will be available here.',
+          webChild: WorkspacePageScaffold(
+            body: WebWorkspacePlaceholder(
+              icon: Icons.chat_bubble_outline,
+              title: 'Messages',
+              description:
+                  'Trainer and athlete conversations will be available here.',
+            ),
           ),
         ),
       ),
@@ -246,7 +259,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdaptiveWebWorkspaceRoute(
           mode: WebWorkspaceMode.trainer,
           destination: WebWorkspaceDestination.trainerDashboard,
-          webChild: TrainerDashboardScreen(),
+          webChild: WorkspacePageScaffold(body: TrainerDashboardScreen()),
         ),
       ),
       GoRoute(
