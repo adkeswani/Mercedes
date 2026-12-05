@@ -58,7 +58,7 @@ class ActivityObservation {
     if (!instance.isCompleted) return [];
     if (instance.completedAt == null ||
         instance.workoutTemplateVersion != version.versionNumber) {
-      throw StateError('Activity progress requires a completed pinned workout');
+      throw StateError('Exercise progress requires a completed pinned workout');
     }
     final observations = <ActivityObservation>[];
     for (final block in version.blocks) {

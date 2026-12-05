@@ -4,13 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:stage5/app.dart';
 import 'package:stage5/core/browser_smoke_config.dart';
+import 'package:stage5/features/workouts/presentation/workout_completion_screen.dart';
 import 'package:stage5/main.dart' as app;
 import 'support/browser_test_wait.dart';
 import 'support/router_test_utils.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('numeric completion and temporary activity progress',
+  testWidgets('numeric completion and visible exercise progress charts',
       (tester) async {
     final role = browserSmokeConfig.identityRole!;
     final waits = BrowserTestWaitContext(
@@ -23,6 +24,31 @@ void main() {
           .uri
           .toString(),
     );
+    final progressList = find.byKey(const Key('activity-progress-scroll'));
+    Finder chart(String metric) => find.byKey(Key('activity-chart-$metric'));
+    Finder chartCard(String metric) =>
+        find.ancestor(of: chart(metric), matching: find.byType(Card)).first;
+    Future<void> showChart(String metric) async {
+      await Scrollable.ensureVisible(
+        tester.element(chartCard(metric)),
+        alignment: .5,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectVisibleChart(String metric) {
+      final viewport = tester.getRect(progressList);
+      final card = tester.getRect(chartCard(metric));
+      expect(card.top, greaterThanOrEqualTo(viewport.top - 1));
+      expect(card.bottom, lessThanOrEqualTo(viewport.bottom + 1));
+      expect(chart(metric).hitTestable(), findsOneWidget);
+      final plot = find.descendant(
+          of: chart(metric), matching: find.byType(CustomPaint));
+      expect(plot, findsOneWidget);
+      expect(tester.getSize(plot).height, 180);
+      expect(tester.getSize(plot).width, greaterThan(200));
+    }
+
     Future<void> wait(String condition, Finder finder) =>
         waits.waitForCondition(
           condition: condition,
@@ -48,38 +74,85 @@ void main() {
       final complete = find.text('Mark as Completed');
       await waits.runStep('complete numeric activity', () async {
         await tester.scrollUntilVisible(complete, 250,
-            scrollable: find.byType(Scrollable).first);
+            scrollable: find
+                .descendant(
+                  of: find.byKey(WorkoutCompletionScreen.listKey),
+                  matching: find.byType(Scrollable),
+                )
+                .first);
         await tester.ensureVisible(complete);
         await tester.pumpAndSettle();
         await tester.tap(complete);
       });
       await wait(
           'completed confirmation', find.textContaining('Workout completed'));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
     }
     mountedAppRouter(tester).go('/athlete/progress');
     await wait('activity hub link',
         find.byKey(const Key('progress-category-activity')));
     await tester.tap(find.byKey(const Key('progress-category-activity')));
+    await wait('exercise progress title', find.text('Exercise progress'));
     if (role == BrowserSmokeIdentityRole.trainer) {
-      await wait('trainer own empty activity history',
-          find.text('No completed activities in this date range.'));
-    } else {
-      await wait('activity selection', find.byType(CheckboxListTile));
+      await wait('trainer own empty exercise history',
+          find.text('No completed exercises in this date range.'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('activity-chart-weight')), findsNothing);
-      await tester.tap(find.widgetWithText(
-          CheckboxListTile, 'Browser Trainer Exercise'));
-      await tester.pumpAndSettle();
-      final chart = find.byKey(const Key('activity-chart-weight'));
-      await tester.scrollUntilVisible(chart, 250,
-          scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(chart);
-      expect(chart, findsOneWidget);
-      expect(find.text('Weight (lb)'), findsOneWidget);
+      await waits.captureAfterAssertions('empty exercise progress screenshot',
+          () => binding.takeScreenshot('trainer-exercise-progress-empty'));
+      return;
     }
-    await waits.captureAfterAssertions('activity progress screenshot',
-        () async {
-      await binding.takeScreenshot('${role.name}-activity-progress');
+    await wait('exercise selection', find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    final source =
+        find.widgetWithText(CheckboxListTile, 'Browser Trainer Exercise');
+    expect(
+        find.descendant(
+          of: source,
+          matching: find.textContaining('3 recordings'),
+        ),
+        findsOneWidget);
+    expect(chart('weight'), findsNothing);
+    await tester.ensureVisible(source);
+    await tester.pumpAndSettle();
+    await tester.tap(source);
+    await tester.pumpAndSettle();
+    for (final metric in ['reps', 'weight']) {
+      await waits.runStep('verify visible $metric chart', () async {
+        await showChart(metric);
+        expectVisibleChart(metric);
+      });
+    }
+    expect(find.text('0 to 10 - recorded completions, oldest to newest'),
+        findsOneWidget);
+    expect(find.text('0 to 50 - recorded completions, oldest to newest'),
+        findsOneWidget);
+    final weightPlot = tester.getRect(chart('weight'));
+    await tester.tapAt(Offset(
+      weightPlot.left + 12,
+      weightPlot.bottom - 12 - 40 / 50 * (weightPlot.height - 24),
+    ));
+    await waits.waitForCondition(
+      condition: 'oldest chart point opens its pinned completion',
+      isSatisfied: () =>
+          mountedAppRouter(tester).routeInformationProvider.value.uri.path ==
+          '/athlete/workouts/browser-exercise-progress-7',
+      pump: () => tester.pump(const Duration(milliseconds: 100)),
+    );
+    await wait('pinned completed workout',
+        find.text('Browser Exercise Types Workout'));
+    mountedAppRouter(tester).pop();
+    await tester.pumpAndSettle();
+    expect(chart('weight'), findsOneWidget);
+    await waits.captureAfterAssertions(
+        'exercise selector and chart screenshots', () async {
+      await tester.ensureVisible(source);
+      await tester.pumpAndSettle();
+      await binding.takeScreenshot('athlete-exercise-progress-selection');
+      for (final metric in ['reps', 'weight']) {
+        await showChart(metric);
+        await binding.takeScreenshot('athlete-exercise-progress-$metric');
+      }
     });
   });
 }

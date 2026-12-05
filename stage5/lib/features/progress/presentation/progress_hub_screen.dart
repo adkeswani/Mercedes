@@ -33,9 +33,9 @@ class ProgressHubScreen extends StatelessWidget {
             child: ListTile(
               key: const Key('progress-category-activity'),
               leading: const Icon(Icons.fitness_center),
-              title: const Text('Activity progress'),
+              title: const Text('Exercise progress'),
               subtitle:
-                  const Text('Combine recorded activities across workouts'),
+                  const Text('Combine recorded exercises across workouts'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.go('/athlete/progress/activities'),
             ),

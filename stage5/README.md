@@ -202,7 +202,7 @@ Implemented in this slice:
   fields, but explicitly cleared or unfinished inputs stay recoverable in
   drafts and cannot be finalized. Sets remain optional and positive. Weight
   `0` means no added weight, not the athlete's body mass.
-- Progress > Activity progress lists generic activities from all workout
+- Progress > Exercise progress lists generic activities from all workout
   categories, including mixed climbing workouts. Temporarily select activities
   across workouts/programs to combine all their recordings in the chosen date
   range. Sources retain pinned workout version and slot identity; no automatic
@@ -212,6 +212,10 @@ Implemented in this slice:
   open pinned completed workouts. Missing values are not zero; AMRAP rounds
   remain contextual history. Per-set logging, volume, estimated 1RM, and
   canonical movement identities are not inferred from existing records.
+  The exercise-progress browser canary records a fresh numeric completion,
+  combines it with two seeded historical completions, checks the reps and
+  weight charts inside the visible viewport, opens a pinned chart point, and
+  captures separate selector and chart screenshots after rendering settles.
 - The pre-production integer-schema reset deliberately discards incompatible
   completions and affected generic drafts instead of converting free text.
   Run `node scripts\reset-incompatible-activity-data.js --project mercedes-app-11ce2`

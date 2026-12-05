@@ -1187,6 +1187,21 @@ if ($TestTarget -match 'climbing_progress_canary_test\.dart$') {
     Invoke-RestMethod @progressCommitParameters | Out-Null
 }
 
+if ($TestTarget -match 'activity_progress_canary_test\.dart$') {
+    . (Join-Path $PSScriptRoot 'seed-progress-browser-fixtures.ps1')
+    $exerciseProgressSeedBody = @{
+        writes = @(Get-ExerciseProgressBrowserFixtureWrites `
+            -ProjectId $projectId -TrainerId $trainer.Uid -AthleteId $athlete.Uid `
+            -ProgramId $programId -ProgramInstanceId $programInstanceId `
+            -WorkoutId $exerciseTypesTemplateId -ExerciseId $exerciseTemplateId `
+            -TimedExerciseId $timedExerciseTemplateId -AmrapExerciseId $amrapExerciseTemplateId `
+            -Today $today)
+    } | ConvertTo-Json -Depth 30
+    Invoke-RestMethod -Method Post -Uri $commitUri `
+        -Headers @{ Authorization = 'Bearer owner' } `
+        -ContentType 'application/json' -Body $exerciseProgressSeedBody | Out-Null
+}
+
 $selectedIdentity = if ($Identity -eq 'trainer') { $trainer } else { $athlete }
 $attempt = $env:BROWSER_SMOKE_ATTEMPT
 if ($attempt -and $attempt -ne '1') {

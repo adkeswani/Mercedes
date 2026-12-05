@@ -1,3 +1,56 @@
+function Get-ExerciseProgressBrowserFixtureWrites {
+    param(
+        [string]$ProjectId, [string]$TrainerId, [string]$AthleteId,
+        [string]$ProgramId, [string]$ProgramInstanceId, [string]$WorkoutId,
+        [string]$ExerciseId, [string]$TimedExerciseId, [string]$AmrapExerciseId,
+        [DateTime]$Today
+    )
+    $prefix = "projects/$ProjectId/databases/(default)/documents"
+    foreach ($age in @(7, 2)) {
+        $completed = $Today.Date.AddDays(-$age).AddHours(12)
+        $instanceId = "browser-exercise-progress-$age"
+        $instance = @{
+            programId = $ProgramId; programOwnerId = $TrainerId; programVersion = 1
+            athleteProgramInstanceId = $ProgramInstanceId
+            athleteId = $AthleteId; workoutTemplateId = $WorkoutId
+            workoutTemplateVersion = 1
+            scheduledDate = $completed.ToString('yyyy-MM-dd')
+            scheduledAt = $completed; assignedBy = $TrainerId; assignedAt = $completed
+            status = 'completed'; workoutType = 'fullBody'
+            completedAt = $completed; rpe = 7; durationMinutes = 45
+            createdAt = $completed; updatedAt = $completed
+            actualsStorageFormat = 'slotResultsSubcollection'
+            actualSlotIds = @('slot-standard', 'slot-timed', 'slot-amrap')
+            actuals = @()
+        }
+        $results = @{
+            'slot-standard' = @{
+                exerciseId = $ExerciseId; slotOrder = 0; mode = 'reps'; sets = 3
+                reps = $(if ($age -eq 7) { 10 } else { 9 })
+                weight = $(if ($age -eq 7) { 40 } else { 45 })
+            }
+            'slot-timed' = @{
+                exerciseId = $TimedExerciseId; slotOrder = 1; mode = 'time'
+                durationSeconds = $(if ($age -eq 7) { 40 } else { 35 })
+            }
+            'slot-amrap' = @{
+                exerciseId = $AmrapExerciseId; slotOrder = 3; mode = 'amrap'
+                roundsCompleted = $(if ($age -eq 7) { 3 } else { 4 })
+            }
+        }
+        $documents = @(
+            @{ path = "workoutInstances/$instanceId"; data = $instance }
+            foreach ($slotId in $instance.actualSlotIds) {
+                @{ path = "workoutInstances/$instanceId/slotResults/$slotId"; data = $results[$slotId] }
+            }
+        )
+        foreach ($document in $documents) {
+            $value = ConvertTo-ClimbingFixtureValue $document.data
+            @{ update = @{ name = "$prefix/$($document.path)"; fields = $value.mapValue.fields } }
+        }
+    }
+}
+
 function Get-ProgressBrowserFixtureWrites {
     param(
         [string]$ProjectId, [string]$TrainerId, [string]$AthleteId,

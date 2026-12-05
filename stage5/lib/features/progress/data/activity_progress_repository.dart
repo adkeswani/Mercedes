@@ -33,7 +33,7 @@ class ActivityProgressRepository {
     for (final instance in completions) {
       if (instance.athleteId != athleteId) {
         throw StateError(
-            'Activity progress must belong to the requested athlete');
+            'Exercise progress must belong to the requested athlete');
       }
       if (!seen.add(instance.id)) continue;
       final key = (instance.workoutTemplateId, instance.workoutTemplateVersion);

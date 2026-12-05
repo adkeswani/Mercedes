@@ -64,6 +64,7 @@ void main() {
       'source activity selects repeated completions and opens pinned history',
       (tester) async {
     await pump(tester);
+    expect(find.text('Exercise progress'), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsOneWidget);
     expect(find.textContaining('2 recordings'), findsOneWidget);
     expect(find.byKey(const Key('activity-chart-weight')), findsNothing);
@@ -88,7 +89,7 @@ void main() {
         find.byKey(const Key('activity-progress-search')), 'missing');
     await tester.pumpAndSettle();
     expect(find.byType(CheckboxListTile), findsNothing);
-    expect(find.text('No matching activities.'), findsOneWidget);
+    expect(find.text('No matching exercises.'), findsOneWidget);
     await tester.enterText(
         find.byKey(const Key('activity-progress-search')), 'Bench');
     await tester.pumpAndSettle();
@@ -105,7 +106,7 @@ void main() {
 
   testWidgets('load errors are explicit with Retry', (tester) async {
     await pump(tester, fail: true);
-    expect(find.text('Unable to load activity progress'), findsOneWidget);
+    expect(find.text('Unable to load exercise progress'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
 }

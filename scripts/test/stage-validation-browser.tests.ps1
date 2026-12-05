@@ -101,6 +101,35 @@ Assert-True -Condition $browserSmokeSource.Contains(
     "if (`$TestTarget -match 'climbing_progress_canary_test\.dart$')"
 ) -Message 'Progress fixtures must not change other browser scenarios.'
 
+$exerciseWrites = @(Get-ExerciseProgressBrowserFixtureWrites `
+    -ProjectId 'demo-progress' -TrainerId 'trainer' -AthleteId 'athlete' `
+    -ProgramId 'program' -ProgramInstanceId 'program-instance' `
+    -WorkoutId 'workout' -ExerciseId 'press' -TimedExerciseId 'hold' `
+    -AmrapExerciseId 'rounds' -Today ([DateTime]::new(2026, 11, 7)))
+$exerciseCompletions = @($exerciseWrites | Where-Object {
+    $_.update.name -match '/workoutInstances/browser-exercise-progress-\d+$'
+})
+Assert-True -Condition ($exerciseCompletions.Count -eq 2) `
+    -Message 'Exercise charts require two historical completions plus the newly recorded workout.'
+foreach ($completion in $exerciseCompletions) {
+    Assert-True -Condition (
+        $completion.update.fields.athleteId.stringValue -eq 'athlete' -and
+        $completion.update.fields.workoutTemplateId.stringValue -eq 'workout' -and
+        $completion.update.fields.workoutTemplateVersion.integerValue -eq '1'
+    ) -Message 'Historical recordings must contribute to the same athlete and pinned workout source.'
+}
+$exerciseResults = @($exerciseWrites | Where-Object {
+    $_.update.name -match '/slotResults/slot-standard$'
+})
+Assert-True -Condition (@($exerciseResults | ForEach-Object {
+    $_.update.fields.weight.integerValue
+} | Select-Object -Unique).Count -eq 2) `
+    -Message 'Exercise chart fixtures need distinct numeric loads, not duplicate prescriptions.'
+Assert-True -Condition (@($exerciseResults | ForEach-Object {
+    $_.update.fields.reps.integerValue
+} | Select-Object -Unique).Count -eq 2) `
+    -Message 'Exercise chart fixtures need distinct numeric rep recordings.'
+
 $functionalOutput = @'
 BROWSER_TEST_STEP_START|identity=athlete|file=integration_test%2Frecovery.dart|condition=draft%20saved|route=%2Fathlete%2Fworkouts%2Fone|elapsedMs=0|artifact=C%3A%5Cartifacts
 '@

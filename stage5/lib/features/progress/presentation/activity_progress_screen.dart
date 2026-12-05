@@ -23,7 +23,7 @@ final activityProgressRepositoryProvider =
 final activityProgressProvider = FutureProvider.autoDispose
     .family<ActivityProgressReport, ProgressRange>((ref, range) {
   final user = ref.watch(authStateProvider).value;
-  if (user == null) throw StateError('Sign in to view activity progress.');
+  if (user == null) throw StateError('Sign in to view exercise progress.');
   return ref
       .watch(activityProgressRepositoryProvider)
       .load(athleteId: user.uid, range: range);
@@ -80,7 +80,7 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
     }
     final report = ref.watch(activityProgressProvider(_range));
     return WorkspacePageScaffold(
-      appBar: AppBar(title: const Text('Activity progress'), actions: [
+      appBar: AppBar(title: const Text('Exercise progress'), actions: [
         IconButton(
             tooltip: 'Back to Progress',
             icon: const Icon(Icons.arrow_back),
@@ -119,7 +119,7 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
             report.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Column(children: [
-                const Text('Unable to load activity progress'),
+                const Text('Unable to load exercise progress'),
                 Text('$error'),
                 TextButton(
                     onPressed: () =>
@@ -134,7 +134,7 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
 
   Widget _content(ActivityProgressReport report) {
     if (report.observations.isEmpty) {
-      return const Text('No completed activities in this date range.');
+      return const Text('No completed exercises in this date range.');
     }
     final choices = report.activities.entries.where((entry) =>
         entry.value.sourceLabel.toLowerCase().contains(_search.toLowerCase()));
@@ -148,10 +148,10 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
       TextField(
           key: const Key('activity-progress-search'),
           decoration:
-              const InputDecoration(labelText: 'Search activities or workouts'),
+              const InputDecoration(labelText: 'Search exercises or workouts'),
           onChanged: (text) => setState(() => _search = text)),
       const SizedBox(height: 12),
-      const Text('Choose activities to combine for this view'),
+      const Text('Choose exercises to combine for this view'),
       TextButton(
           onPressed: () => setState(_selected.clear),
           child: const Text('Clear selection')),
@@ -179,10 +179,10 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
                   }),
                 ),
             ]),
-      if (choices.isEmpty) const Text('No matching activities.'),
+      if (choices.isEmpty) const Text('No matching exercises.'),
       const SizedBox(height: 20),
       if (selected.isEmpty)
-        const Text('Select activities to see their recorded progress.')
+        const Text('Select exercises to see their recorded progress.')
       else ...[
         for (final metric in ActivityMetric.values)
           if (selected.any((o) => metric.value(o) != null))
