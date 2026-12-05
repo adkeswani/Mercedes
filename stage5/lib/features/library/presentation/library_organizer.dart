@@ -443,7 +443,7 @@ class _LibraryOrganizerState<T extends Object> extends ConsumerState<LibraryOrga
                     .colorScheme
                     .primaryContainer
                     .withValues(alpha: 0.4)
-                : null,
+                : Theme.of(context).colorScheme.surfaceContainerLow,
             child: Semantics(
               header: true,
               button: true,
@@ -456,7 +456,10 @@ class _LibraryOrganizerState<T extends Object> extends ConsumerState<LibraryOrga
                 leading: Icon(
                   folder == null ? Icons.inbox_outlined : Icons.folder,
                 ),
-                title: Text('$label (${items.length})'),
+                title: Text(
+                  '$label (${items.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -497,7 +500,12 @@ class _LibraryOrganizerState<T extends Object> extends ConsumerState<LibraryOrga
         },
       ),
       if (!collapsed)
-        for (final item in items) _buildDraggableTile(item),
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 24, end: 8),
+            child: _buildDraggableTile(item),
+          ),
+      const SizedBox(height: 12),
     ];
   }
 

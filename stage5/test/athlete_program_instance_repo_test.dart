@@ -52,6 +52,38 @@ void main() {
     });
   }
 
+  test('trainer program stream is bounded and scoped to active client programs',
+      () async {
+    await seedSubscription();
+    final programs = firestore.collection('athleteProgramInstances');
+    final data = (await programs.doc('instance-1').get()).data()!;
+    for (var i = 0; i < 50; i++) {
+      await programs.doc('active-$i').set(data);
+    }
+    await programs.doc('completed').set({...data, 'status': 'completed'});
+    await programs.doc('other-client').set({
+      ...data,
+      'athleteOwnerId': 'athlete-2',
+    });
+    await programs.doc('other-trainer').set({
+      ...data,
+      'assigningTrainerId': 'trainer-2',
+    });
+
+    final instances = await repository
+        .watchForTrainer('trainer-1', ['athlete-1', 'athlete-1']).first;
+
+    expect(instances, hasLength(50));
+    expect(instances.map((instance) => instance.id).toSet(), hasLength(50));
+    expect(
+      instances.every((instance) =>
+          instance.athleteOwnerId == 'athlete-1' &&
+          instance.assigningTrainerId == 'trainer-1' &&
+          instance.status.name == 'active'),
+      isTrue,
+    );
+  });
+
   test('structural conversion requires confirmation and athlete ownership',
       () async {
     await seedSubscription();

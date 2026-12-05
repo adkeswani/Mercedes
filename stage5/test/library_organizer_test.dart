@@ -92,6 +92,18 @@ void main() {
     expect(find.text('Unfiled (1)'), findsOneWidget);
     expect(find.text('Power Session'), findsOneWidget);
 
+    final folderHeader = find.widgetWithText(ListTile, 'Strength (1)');
+    final folderItem = find.widgetWithText(ListTile, 'Power Session');
+    final unfiledHeader = find.widgetWithText(ListTile, 'Unfiled (1)');
+    expect(
+      tester.getTopLeft(folderItem).dx,
+      greaterThan(tester.getTopLeft(folderHeader).dx),
+    );
+    expect(
+      tester.getTopLeft(unfiledHeader).dy - tester.getBottomLeft(folderItem).dy,
+      greaterThanOrEqualTo(12),
+    );
+
     await tester.tap(find.byTooltip('Collapse Strength'));
     await tester.pump();
     expect(find.text('Power Session'), findsNothing);
@@ -336,6 +348,13 @@ void main() {
     expect(find.text('Clients'), findsOneWidget);
     expect(find.text('Alex Athlete (1)'), findsOneWidget);
     expect(find.text('Alex Session'), findsOneWidget);
+
+    expect(
+      tester.getTopLeft(find.widgetWithText(ListTile, 'Alex Session')).dx,
+      greaterThan(
+        tester.getTopLeft(find.widgetWithText(ListTile, 'Unfiled (1)')).dx,
+      ),
+    );
 
     await tester.tap(find.byTooltip('Collapse Alex Athlete'));
     await tester.pump();

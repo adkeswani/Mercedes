@@ -112,6 +112,10 @@ Implemented in this slice:
   including Assignable programs inside folders. Owners can schedule workouts
   for themselves without enrollment; other athletes still require enrollment
   and an active trainer relationship.
+- Folder groups in the instruction, workout, and program libraries use
+  distinct headers, indented item rows, and space between groups, including
+  client-specific sections. Trainer Clients lists up to 50 active program
+  instances per client using the security rules' bounded query.
 - The athlete dashboard contains today's workouts and the completion,
   reaction, and comment activity feed only. Trainer tools live in the trainer
   workspace; climbing charts live under Progress, not dashboard feature cards.

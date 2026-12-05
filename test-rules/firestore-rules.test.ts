@@ -4626,6 +4626,21 @@ describe('workoutInstances', () => {
           .toEqual(['ending-today', 'ending-boundary']);
       });
 
+      it('allows the Clients Programs query only with its required bound',
+          async () => {
+        await seedEndingPrograms();
+        const db = testEnv.authenticatedContext(OWNER).firestore();
+        const query = db.collection('athleteProgramInstances')
+          .where('assigningTrainerId', '==', OWNER)
+          .where('athleteOwnerId', '==', ATHLETE)
+          .where('status', '==', 'active');
+
+        const result = await assertSucceeds(query.limit(50).get());
+        expect(result.docs).toHaveLength(3);
+        await assertFails(query.get());
+        await assertFails(query.limit(51).get());
+      });
+
       it('denies unrelated trainers and an unscoped query', async () => {
         await seedEndingPrograms();
         const strangerDb = testEnv.authenticatedContext(STRANGER).firestore();

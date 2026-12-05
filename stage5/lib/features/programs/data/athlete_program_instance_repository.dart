@@ -42,6 +42,7 @@ class AthleteProgramInstanceRepository {
         );
   }
 
+  /// Streams up to 50 active programs per client, matching the rules query bound.
   Stream<List<AthleteProgramInstance>> watchForTrainer(
     String trainerId,
     Iterable<String> activeAthleteIds,
@@ -73,6 +74,7 @@ class AthleteProgramInstanceRepository {
                 'status',
                 isEqualTo: AthleteProgramInstanceStatus.active.name,
               )
+              .limit(50)
               .snapshots()
               .listen((snapshot) {
             values[athleteId] = snapshot.docs
