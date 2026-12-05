@@ -112,6 +112,8 @@ Implemented in this slice:
   including Assignable programs inside folders. Owners can schedule workouts
   for themselves without enrollment; other athletes still require enrollment
   and an active trainer relationship.
+- Scheduling date fields keep the selected date and calendar button aligned
+  inside an outlined input, including the recurring end date.
 - Folder groups in the instruction, workout, and program libraries use
   distinct headers, indented item rows, and space between groups, including
   client-specific sections. Trainer Clients lists up to 50 active program

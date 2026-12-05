@@ -124,6 +124,36 @@ class _ScheduleAssignmentScreenState
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
+  Widget _dateField({
+    required String label,
+    required DateTime date,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          ),
+          child: Row(
+            children: [
+              Expanded(child: Text(_formatDate(date))),
+              const Icon(Icons.calendar_today),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   int _previewCount() {
     if (!_isRecurring) return 1;
     final days = _recurrencePattern == RecurrencePattern.weekly ||
@@ -612,14 +642,12 @@ class _ScheduleAssignmentScreenState
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
-          ListTile(
-            title: Text(_formatDate(_selectedDate)),
-            trailing: const Icon(Icons.calendar_today),
+          _dateField(
+            label: _type == _AssignmentType.program || _isRecurring
+                ? 'Start Date'
+                : 'Date',
+            date: _selectedDate,
             onTap: _pickDate,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(color: Theme.of(context).colorScheme.outline),
-            ),
           ),
 
           const SizedBox(height: 24),
@@ -732,16 +760,10 @@ class _ScheduleAssignmentScreenState
               // End date
               Text('End Date', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
-              ListTile(
-                title: Text(_formatDate(_endDate)),
-                trailing: const Icon(Icons.calendar_today),
+              _dateField(
+                label: 'End Date',
+                date: _endDate,
                 onTap: _pickEndDate,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
               ),
 
               const SizedBox(height: 12),

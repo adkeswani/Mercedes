@@ -5,15 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/programs/data/program_repository.dart';
 import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/programs/presentation/athlete_schedule_screen.dart';
 import 'package:stage5/features/programs/presentation/enrollment_providers.dart';
 import 'package:stage5/features/programs/presentation/program_providers.dart';
+import 'package:stage5/features/relationships/presentation/trainer_client_relationship_providers.dart';
 import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
 import 'package:stage5/features/workouts/data/workout_template_repository.dart';
 import 'package:stage5/features/workouts/presentation/workout_instance_providers.dart';
 import 'package:stage5/features/workouts/presentation/workout_providers.dart';
+import 'package:stage5/features/workouts/presentation/schedule_assignment_screen.dart';
 
 void main() {
   late FakeFirebaseFirestore firestore;
@@ -156,6 +159,60 @@ void main() {
     );
     expect(programs.last.folderId, 'folder-1');
   });
+
+  for (final width in [390.0, 1200.0]) {
+    testWidgets('self-scheduling date field stays aligned at width $width',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 1000);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final date = DateTime.now().add(const Duration(days: 5));
+      final dateText =
+          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStateProvider.overrideWith((ref) => Stream.value(null)),
+            programsProvider.overrideWith((ref) => Stream.value([])),
+            programFoldersProvider.overrideWith((ref) => Stream.value([])),
+            ownerEnrollmentsProvider.overrideWith((ref) => Stream.value([])),
+            trainerClientsProvider.overrideWith((ref) => Stream.value([])),
+            myEnrolledProgramsProvider.overrideWith((ref) async => []),
+          ],
+          child: MaterialApp(
+            home: ScheduleAssignmentScreen(
+              selfService: true,
+              preselectedDate: date,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(dateText));
+      await tester.pumpAndSettle();
+
+      final field = find.ancestor(
+        of: find.text(dateText),
+        matching: find.byType(InputDecorator),
+      );
+      expect(field, findsOneWidget);
+      final fieldRect = tester.getRect(field);
+      final textRect = tester.getRect(find.text(dateText));
+      final iconRect = tester.getRect(find.byIcon(Icons.calendar_today));
+      expect(fieldRect.contains(textRect.topLeft), isTrue);
+      expect(fieldRect.contains(textRect.bottomRight), isTrue);
+      expect((textRect.center.dy - iconRect.center.dy).abs(), lessThan(1));
+
+      await tester.tap(find.byIcon(Icons.calendar_today));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text(dateText), findsOneWidget);
+    });
+  }
 
   testWidgets('program card destination shows upcoming and past workouts',
       (tester) async {
