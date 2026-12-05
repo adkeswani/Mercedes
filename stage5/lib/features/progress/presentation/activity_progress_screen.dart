@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +7,7 @@ import 'package:stage5/features/progress/data/activity_progress_repository.dart'
 import 'package:stage5/features/progress/domain/activity_progress.dart';
 import 'package:stage5/features/progress/domain/climbing_progress.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_providers.dart';
+import 'package:stage5/features/progress/presentation/progress_line_chart.dart';
 import 'package:stage5/features/programs/presentation/program_providers.dart';
 import 'package:stage5/features/workouts/data/workout_local_day.dart';
 import 'package:stage5/features/workouts/presentation/workout_instance_providers.dart';
@@ -230,11 +230,6 @@ class _ActivityChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maximum =
-        observations.map(metric.value).whereType<int>().fold<int>(1, math.max);
-    final values = [
-      for (final observation in observations) metric.value(observation)
-    ];
     return Card(
         child: Padding(
             padding: const EdgeInsets.all(16),
@@ -243,78 +238,32 @@ class _ActivityChart extends StatelessWidget {
                 children: [
                   Text(metric.label,
                       style: Theme.of(context).textTheme.titleMedium),
-                  Text(
-                      '0 to $maximum - recorded completions, oldest to newest'),
+                  const Text('Recorded completions, oldest to newest'),
                   const SizedBox(height: 8),
-                  SizedBox(
-                      height: 180,
-                      child: LayoutBuilder(
-                          builder: (context, constraints) => GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                key: Key('activity-chart-${metric.name}'),
-                                onTapUp: (details) {
-                                  final index = observations.length == 1
-                                      ? 0
-                                      : ((details.localPosition.dx - 12) /
-                                              math.max(1,
-                                                  constraints.maxWidth - 24) *
-                                              (observations.length - 1))
-                                          .round()
-                                          .clamp(0, observations.length - 1);
-                                  if (values[index] != null)
-                                    onOpen(observations[index]);
-                                },
-                                child: CustomPaint(
-                                    painter: _ActivityPainter(values, maximum,
-                                        Theme.of(context).colorScheme.primary)),
-                              ))),
-                  Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(calendarDate(observations.first.date)),
-                        Text(calendarDate(observations.last.date)),
-                      ]),
+                  KeyedSubtree(
+                    key: Key('activity-chart-${metric.name}'),
+                    child: ProgressLineChart(
+                      keyPrefix: 'exercise-${metric.name}',
+                      ranges: [
+                        for (final observation in observations)
+                          ProgressRange(
+                              start: observation.date, end: observation.date),
+                      ],
+                      interval: ProgressInterval.day,
+                      series: [
+                        ProgressLineSeries(
+                          id: metric.name,
+                          label: metric.label,
+                          values: observations.map(metric.value).toList(),
+                        ),
+                      ],
+                      onTap: (index, _) {
+                        if (metric.value(observations[index]) != null) {
+                          onOpen(observations[index]);
+                        }
+                      },
+                    ),
+                  ),
                 ])));
   }
-}
-
-class _ActivityPainter extends CustomPainter {
-  _ActivityPainter(this.values, this.maximum, this.color);
-  final List<int?> values;
-  final int maximum;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = color
-      ..strokeWidth = 2;
-    final axis = Paint()
-      ..color = color.withValues(alpha: .25)
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(12, size.height - 12),
-        Offset(size.width - 12, size.height - 12), axis);
-    Offset? previous;
-    for (var index = 0; index < values.length; index++) {
-      final value = values[index];
-      if (value == null) {
-        previous = null;
-        continue;
-      }
-      final point = Offset(
-        values.length == 1
-            ? size.width / 2
-            : 12 + index / (values.length - 1) * (size.width - 24),
-        size.height - 12 - value / maximum * (size.height - 24),
-      );
-      if (previous != null) canvas.drawLine(previous, point, line);
-      canvas.drawCircle(point, 4, line);
-      previous = point;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ActivityPainter oldDelegate) =>
-      oldDelegate.values != values ||
-      oldDelegate.maximum != maximum ||
-      oldDelegate.color != color;
 }

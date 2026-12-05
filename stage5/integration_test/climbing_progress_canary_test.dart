@@ -347,12 +347,12 @@ void main() {
         expect(chart.interval, interval);
         expect(
             ProgressRange(
-              start: chart.buckets.first.range.start,
-              end: chart.buckets.last.range.end,
+              start: chart.ranges.first.start,
+              end: chart.ranges.last.end,
             ).days,
             30);
         if (interval == ProgressInterval.day) {
-          expect(chart.buckets, hasLength(30));
+          expect(chart.ranges, hasLength(30));
         }
         if (prefix == 'volume') {
           expect(

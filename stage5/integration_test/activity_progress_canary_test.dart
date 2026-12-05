@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:stage5/app.dart';
 import 'package:stage5/core/browser_smoke_config.dart';
+import 'package:stage5/features/progress/presentation/progress_line_chart.dart';
 import 'package:stage5/features/workouts/presentation/workout_completion_screen.dart';
 import 'package:stage5/main.dart' as app;
 import 'support/browser_test_wait.dart';
@@ -42,10 +43,9 @@ void main() {
       expect(card.top, greaterThanOrEqualTo(viewport.top - 1));
       expect(card.bottom, lessThanOrEqualTo(viewport.bottom + 1));
       expect(chart(metric).hitTestable(), findsOneWidget);
-      final plot = find.descendant(
-          of: chart(metric), matching: find.byType(CustomPaint));
+      final plot = find.byKey(Key('progress-exercise-$metric-lines'));
       expect(plot, findsOneWidget);
-      expect(tester.getSize(plot).height, 180);
+      expect(tester.getSize(plot).height, 240);
       expect(tester.getSize(plot).width, greaterThan(200));
     }
 
@@ -123,15 +123,22 @@ void main() {
         expectVisibleChart(metric);
       });
     }
-    expect(find.text('0 to 10 - recorded completions, oldest to newest'),
-        findsOneWidget);
-    expect(find.text('0 to 50 - recorded completions, oldest to newest'),
-        findsOneWidget);
-    final weightPlot = tester.getRect(chart('weight'));
-    await tester.tapAt(Offset(
-      weightPlot.left + 12,
-      weightPlot.bottom - 12 - 40 / 50 * (weightPlot.height - 24),
-    ));
+    expect(find.textContaining('0 to '), findsNothing);
+    for (final entry in {'reps': '10', 'weight': '50'}.entries) {
+      expect(
+          find.descendant(
+            of: chart(entry.key),
+            matching: find.text(entry.value),
+          ),
+          findsOneWidget);
+    }
+    final weightPlot = find.byKey(const Key('progress-exercise-weight-lines'));
+    final painter = tester.widget<CustomPaint>(weightPlot).painter!
+        as ProgressLineChartPainter;
+    expect(painter.series.single.values, [40, 45, 50]);
+    final oldestPoint =
+        painter.markerPositions(tester.getSize(weightPlot))['weight']!.first!;
+    await tester.tapAt(tester.getTopLeft(weightPlot) + oldestPoint);
     await waits.waitForCondition(
       condition: 'oldest chart point opens its pinned completion',
       isSatisfied: () =>

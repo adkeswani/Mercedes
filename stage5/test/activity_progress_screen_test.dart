@@ -7,6 +7,7 @@ import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/progress/domain/activity_progress.dart';
 import 'package:stage5/features/progress/presentation/activity_progress_screen.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_providers.dart';
+import 'package:stage5/features/progress/presentation/progress_line_chart.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 import 'package:stage5/features/workouts/domain/workout_template.dart';
 import 'support/climbing_progress_fixtures.dart';
@@ -24,7 +25,7 @@ void main() {
       blocks: [
         StandardExerciseBlock(blockId: 'b', sortOrder: 0, exercise: slot)
       ]);
-  List<ActivityObservation> observations() => [
+  List<ActivityObservation> observations({int reps = 8, int weight = 0}) => [
         for (final id in ['first', 'second'])
           ...ActivityObservation.fromWorkout(
               progressInstance(id: id, actuals: [
@@ -33,14 +34,15 @@ void main() {
                     slotId: 'bench',
                     mode: ExerciseMode.reps,
                     sets: 3,
-                    reps: 8,
-                    weight: 0),
+                    reps: reps,
+                    weight: weight),
               ]),
               version,
               workoutName: 'Strength workout'),
       ];
 
-  Future<void> pump(WidgetTester tester, {bool fail = false}) async {
+  Future<void> pump(WidgetTester tester,
+      {bool fail = false, int reps = 8, int weight = 0}) async {
     final router = GoRouter(routes: [
       GoRoute(path: '/', builder: (_, __) => const ActivityProgressScreen()),
       GoRoute(
@@ -54,7 +56,8 @@ void main() {
       progressClockProvider.overrideWithValue(() => DateTime(2026, 11, 7)),
       activityProgressProvider.overrideWith((ref, range) async {
         if (fail) throw StateError('Unavailable');
-        return ActivityProgressReport(range, observations());
+        return ActivityProgressReport(
+            range, observations(reps: reps, weight: weight));
       }),
     ], child: MaterialApp.router(routerConfig: router)));
     await tester.pumpAndSettle();
@@ -102,6 +105,25 @@ void main() {
             .value,
         false);
     expect(find.byKey(const Key('activity-chart-reps')), findsNothing);
+  });
+
+  testWidgets(
+      'numeric axes scale independently beyond the example rep and load values',
+      (tester) async {
+    await pump(tester, reps: 32, weight: 7500);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0 to '), findsNothing);
+    for (final entry in {'reps': 32, 'weight': 7500}.entries) {
+      final chart = find.byKey(Key('activity-chart-${entry.key}'));
+      expect(find.descendant(of: chart, matching: find.text('${entry.value}')),
+          findsOneWidget);
+      final paint = find.byKey(Key('progress-exercise-${entry.key}-lines'));
+      final painter = tester.widget<CustomPaint>(paint).painter!
+          as ProgressLineChartPainter;
+      expect(painter.maximum, entry.value);
+      expect(painter.series.single.values, [entry.value, entry.value]);
+    }
   });
 
   testWidgets('load errors are explicit with Retry', (tester) async {

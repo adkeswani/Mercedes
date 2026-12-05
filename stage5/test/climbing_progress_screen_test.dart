@@ -231,7 +231,7 @@ void main() {
               widget is ProgressLineChart && widget.keyPrefix == prefix),
         );
         expect(chart.interval, interval);
-        expect(chart.buckets, hasLength(count));
+        expect(chart.ranges, hasLength(count));
         expect(
             chart.series.every((line) => line.values.length == count), isTrue);
         if (prefix == 'volume') {
@@ -269,11 +269,12 @@ void main() {
   ]) {
     testWidgets('${interval.name} drill-down uses the selected bucket',
         (tester) async {
-      await _pump(tester, sessions: [
+      final sessions = [
         progressSession(id: 'oct-start', date: DateTime(2026, 10, 10)),
         progressSession(id: 'oct-end', date: DateTime(2026, 10, 25)),
         progressSession(id: 'nov', date: DateTime(2026, 11, 2)),
-      ]);
+      ];
+      await _pump(tester, sessions: sessions);
       await tester.tap(find.byKey(Key('progress-interval-${interval.name}')));
       await tester.pumpAndSettle();
       final target = find.byKey(Key('progress-volume-$bucket'));
@@ -283,7 +284,8 @@ void main() {
             widget is ProgressLineChart && widget.keyPrefix == 'volume'),
       );
       expect(
-        chart.buckets[bucket].summary.sessions
+        sessions
+            .where((session) => chart.ranges[bucket].contains(session.date))
             .map((session) => session.instanceId),
         expected,
       );

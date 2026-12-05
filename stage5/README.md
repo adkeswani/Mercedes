@@ -208,7 +208,10 @@ Implemented in this slice:
   range. Sources retain pinned workout version and slot identity; no automatic
   movement matching or saved grouping is introduced. Reps, weight (lb), and
   recorded duration have separate charts; points are recorded completions,
-  oldest to newest, rather than a continuously scaled date axis. History links
+  oldest to newest, rather than a continuously scaled date axis.
+  Each chart uses numbered axes and grid lines scaled to its selected recorded
+  values, preserving a real zero baseline rather than fixed rep/load limits.
+  History links
   open pinned completed workouts. Missing values are not zero; AMRAP rounds
   remain contextual history. Per-set logging, volume, estimated 1RM, and
   canonical movement identities are not inferred from existing records.

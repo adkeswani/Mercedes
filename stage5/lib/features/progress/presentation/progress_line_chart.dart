@@ -19,7 +19,7 @@ class ProgressLineSeries {
 class ProgressLineChart extends StatefulWidget {
   const ProgressLineChart({
     required this.keyPrefix,
-    required this.buckets,
+    required this.ranges,
     required this.series,
     required this.onTap,
     this.showLegend = false,
@@ -30,7 +30,7 @@ class ProgressLineChart extends StatefulWidget {
   });
 
   final String keyPrefix;
-  final List<ProgressBucket> buckets;
+  final List<ProgressRange> ranges;
   final List<ProgressLineSeries> series;
   final void Function(int, Set<String>) onTap;
   final bool showLegend;
@@ -48,7 +48,7 @@ class _ProgressLineChartState extends State<ProgressLineChart> {
   @override
   Widget build(BuildContext context) {
     for (final series in widget.series) {
-      if (series.values.length != widget.buckets.length) {
+      if (series.values.length != widget.ranges.length) {
         throw StateError(
             'Each progress line must have one value per interval.');
       }
@@ -95,25 +95,25 @@ class _ProgressLineChartState extends State<ProgressLineChart> {
               builder: (context, constraints) {
                 final size = Size(constraints.maxWidth, 240);
                 final plot = ProgressLineChartPainter.plotRect(size);
-                final step = widget.buckets.length <= 1
+                final step = widget.ranges.length <= 1
                     ? plot.width
-                    : plot.width / (widget.buckets.length - 1);
-                double x(int index) => widget.buckets.length == 1
+                    : plot.width / (widget.ranges.length - 1);
+                double x(int index) => widget.ranges.length == 1
                     ? plot.center.dx
                     : plot.left + index * step;
                 final stride = math.max(
                   1,
-                  ((widget.buckets.length - 1) / math.max(1, plot.width ~/ 90))
+                  ((widget.ranges.length - 1) / math.max(1, plot.width ~/ 90))
                       .ceil(),
                 );
                 final labels = {
                   0,
-                  widget.buckets.length - 1,
+                  widget.ranges.length - 1,
                   for (var index = stride;
-                      index < widget.buckets.length - 1;
+                      index < widget.ranges.length - 1;
                       index += stride)
                     if (index * step >= 70 &&
-                        (widget.buckets.length - 1 - index) * step >= 70)
+                        (widget.ranges.length - 1 - index) * step >= 70)
                       index,
                 };
                 return Stack(
@@ -152,14 +152,14 @@ class _ProgressLineChartState extends State<ProgressLineChart> {
                         child: Text(
                           switch (widget.interval) {
                             ProgressInterval.year =>
-                              '${widget.buckets[index].range.start.year}',
+                              '${widget.ranges[index].start.year}',
                             ProgressInterval.month =>
-                              calendarDate(widget.buckets[index].range.start)
+                              calendarDate(widget.ranges[index].start)
                                   .substring(0, 7),
-                            _ => calendarDate(widget.buckets[index].range.start)
+                            _ => calendarDate(widget.ranges[index].start)
                                   .substring(
-                                widget.buckets.first.range.start.year ==
-                                        widget.buckets.last.range.end.year
+                                widget.ranges.first.start.year ==
+                                        widget.ranges.last.end.year
                                     ? 5
                                     : 2,
                               ),
@@ -168,7 +168,7 @@ class _ProgressLineChartState extends State<ProgressLineChart> {
                           style: Theme.of(context).textTheme.labelSmall,
                         ),
                       ),
-                    for (var index = 0; index < widget.buckets.length; index++)
+                    for (var index = 0; index < widget.ranges.length; index++)
                       Positioned(
                         left: math.max(plot.left, x(index) - step / 2),
                         top: plot.top,
@@ -176,11 +176,11 @@ class _ProgressLineChartState extends State<ProgressLineChart> {
                             math.max(plot.left, x(index) - step / 2),
                         height: plot.height,
                         child: Tooltip(
-                          message: '${widget.buckets[index].range.label}\n'
+                          message: '${widget.ranges[index].label}\n'
                               '${active.map((series) => '${series.label}: ${series.values[index] == null ? 'Not recorded' : format(series.values[index]!)}').join('\n')}',
                           child: Semantics(
                             button: true,
-                            label: '${widget.buckets[index].range.label}. '
+                            label: '${widget.ranges[index].label}. '
                                 '${active.map((series) => '${series.label}: ${series.values[index] == null ? 'Not recorded' : format(series.values[index]!)}').join(', ')}. View workouts.',
                             child: InkWell(
                               key: Key('progress-${widget.keyPrefix}-$index'),

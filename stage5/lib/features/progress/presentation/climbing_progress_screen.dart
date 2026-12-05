@@ -341,7 +341,7 @@ class _ProgressContent extends StatelessWidget {
         ),
         ProgressLineChart(
           keyPrefix: 'sends',
-          buckets: buckets,
+          ranges: buckets.map((bucket) => bucket.range).toList(),
           interval: interval,
           emptyLabel: 'No recorded climbs in this range.',
           valueLabel: (rank) => rank == 0 ? '-' : system.grades[rank - 1],
@@ -382,7 +382,7 @@ class _ProgressContent extends StatelessWidget {
       children: [
         ProgressLineChart(
           keyPrefix: 'volume',
-          buckets: buckets,
+          ranges: buckets.map((bucket) => bucket.range).toList(),
           interval: interval,
           series: [
             ProgressLineSeries(
@@ -491,7 +491,7 @@ class _ProgressContent extends StatelessWidget {
               ProgressLineChart(
                 key: const Key('progress-grade-chart'),
                 keyPrefix: 'grade-volume',
-                buckets: buckets,
+                ranges: buckets.map((bucket) => bucket.range).toList(),
                 interval: interval,
                 showLegend: true,
                 emptyLabel: 'No recorded climbs for this grading system.',

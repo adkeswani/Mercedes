@@ -177,9 +177,10 @@ void main() {
             width: 320,
             child: ProgressLineChart(
               keyPrefix: 'test',
-              buckets:
-                  ClimbingProgressReport(range: selectedRange, sessions: [])
-                      .bucketsFor(interval),
+              ranges: ClimbingProgressReport(range: selectedRange, sessions: [])
+                  .bucketsFor(interval)
+                  .map((bucket) => bucket.range)
+                  .toList(),
               interval: interval,
               series: [
                 ProgressLineSeries(id: 'V4', label: 'V4', values: values),
@@ -300,8 +301,10 @@ void main() {
         home: Scaffold(
           body: ProgressLineChart(
             keyPrefix: 'test',
-            buckets: ClimbingProgressReport(range: range, sessions: [])
-                .weeklyBuckets,
+            ranges: ClimbingProgressReport(range: range, sessions: [])
+                .weeklyBuckets
+                .map((bucket) => bucket.range)
+                .toList(),
             series: [
               ProgressLineSeries(
                 id: 'V4',
