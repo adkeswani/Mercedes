@@ -8,6 +8,7 @@ import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/exercises/domain/exercise_template.dart';
 import 'package:stage5/features/exercises/presentation/exercise_providers.dart';
+import 'package:stage5/features/exercises/presentation/exercise_quick_add_dialog.dart';
 import 'package:stage5/features/library/domain/library_metadata.dart';
 import 'package:stage5/features/library/presentation/library_organizer.dart';
 import 'package:stage5/features/library/presentation/library_providers.dart';
@@ -28,7 +29,30 @@ class ExerciseListScreen extends ConsumerWidget {
     final userId = ref.watch(authStateProvider).valueOrNull?.uid;
 
     return WorkspacePageScaffold(
-      appBar: AppBar(title: const Text('Instruction Library')),
+      appBar: AppBar(
+        title: const Text('Instruction Library'),
+        actions: [
+          TextButton.icon(
+            onPressed: userId == null
+                ? null
+                : () async {
+                    final created = await showDialog<int>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => ExerciseQuickAddDialog(userId: userId),
+                    );
+                    if (context.mounted && created != null && created > 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                            content: Text('$created instructions created')),
+                      );
+                    }
+                  },
+            icon: const Icon(Icons.playlist_add),
+            label: const Text('Quick add'),
+          ),
+        ],
+      ),
       body: exercisesAsync.when(
         data: (exercises) {
           if (exercises.isEmpty) {

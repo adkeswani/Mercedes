@@ -142,6 +142,10 @@ Implemented in this slice:
   exercises, timed intervals, circuits, AMRAP, climbing circuits, and free
   climbing. Climbing Route is no longer offered when adding a block; existing
   routes remain editable and retain their pinned completion/history behavior.
+- **Quick add** creates multiple Instruction Library entries using only names
+  and descriptions. Descriptions seed the initial instruction text; videos
+  and other details can be added through the normal editor later. If a save
+  fails partway through, only unsaved rows remain for retry.
 - The **Instruction Library** holds reusable guidance and videos. Workout
   exercises/activities carry prescriptions and can attach those instructions;
   climbing circuits and free climbing expose **Attach instructions (optional)**.
