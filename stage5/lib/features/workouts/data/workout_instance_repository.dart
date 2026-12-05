@@ -80,9 +80,9 @@ class WorkoutInstanceRepository {
 
   /// Verifies the caller can assign workouts in this program.
   ///
-  /// For assignable programs, the owner may assign to an active enrollee and
-  /// an active enrollee may assign to themselves. For personal programs,
-  /// caller must be both owner and athlete.
+  /// For assignable programs, the owner may assign to themselves or an active
+  /// enrollee, and an active enrollee may assign to themselves. For personal
+  /// programs, caller must be both owner and athlete.
   ///
   /// Returns the verified program owner and the published program version when
   /// this is enrolled-athlete self-assignment.
@@ -108,6 +108,10 @@ class WorkoutInstanceRepository {
       if (ownerId != assignedBy || athleteId != assignedBy) {
         throw StateError('Personal programs only allow self-assignment');
       }
+      return (ownerId: ownerId, selfProgramVersion: null);
+    }
+
+    if (ownerId == assignedBy && athleteId == assignedBy) {
       return (ownerId: ownerId, selfProgramVersion: null);
     }
 
@@ -169,7 +173,7 @@ class WorkoutInstanceRepository {
   ///
   /// Creates a workout instance with status `scheduled`.
   /// Throws [StateError] if the caller is not the program owner,
-  /// or if the athlete is not enrolled (for assignable programs).
+  /// or if a non-owner athlete is not enrolled (for assignable programs).
   /// Returns the generated document ID.
   Future<String> assignWorkout({
     required String programId,

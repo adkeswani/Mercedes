@@ -121,7 +121,7 @@ void main() {
   });
 
   test(
-      'self-service programs include owned personal programs without enrollment',
+      'self-service programs include owned programs in folders without enrollment',
       () {
     final now = DateTime(2026, 1, 1);
     Program program(String id, String name, String type) => Program(
@@ -138,17 +138,23 @@ void main() {
           createdBy: 'athlete-1',
           updatedAt: now,
           updatedBy: 'athlete-1',
+          folderId: 'folder-1',
         );
 
     final programs = athleteAccessiblePrograms(
       enrolledPrograms: [program('enrolled', 'Beta', 'assignable')],
       ownedPrograms: [
         program('personal', 'Alpha', 'personal'),
-        program('owned-assignable', 'Excluded', 'assignable'),
+        program('owned-assignable', 'Gamma', 'assignable'),
+        program('enrolled', 'Beta', 'assignable'),
       ],
     );
 
-    expect(programs.map((item) => item.id), ['personal', 'enrolled']);
+    expect(
+      programs.map((item) => item.id),
+      ['personal', 'enrolled', 'owned-assignable'],
+    );
+    expect(programs.last.folderId, 'folder-1');
   });
 
   testWidgets('program card destination shows upcoming and past workouts',

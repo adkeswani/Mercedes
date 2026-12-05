@@ -186,6 +186,29 @@ void main() {
         );
       });
 
+      test('allows owner self-assignment without assignable program enrollment',
+          () async {
+        await createProgram('prog1', ownerId: 'athlete1');
+
+        final id = await assignWorkout(
+          athleteId: 'athlete1',
+          assignedBy: 'athlete1',
+        );
+
+        final doc =
+            await fakeFirestore.collection('workoutInstances').doc(id).get();
+        expect(doc.data()!['programOwnerId'], 'athlete1');
+        expect(doc.data()!['athleteId'], 'athlete1');
+        expect(
+          (await fakeFirestore
+                  .collection('enrollments')
+                  .doc('prog1_athlete1')
+                  .get())
+              .exists,
+          isFalse,
+        );
+      });
+
       test('allows self-assignment for personal programs', () async {
         await createProgram('prog1', ownerId: 'athlete1', type: 'personal');
 

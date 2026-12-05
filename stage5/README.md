@@ -108,6 +108,10 @@ Implemented in this slice:
   do not expose workspace navigation.
 - Selecting Climbing preserves the Progress hub in the navigation stack.
   The report's Back to Progress control also works for direct links.
+- Athlete scheduling includes enrolled programs and all owned programs,
+  including Assignable programs inside folders. Owners can schedule workouts
+  for themselves without enrollment; other athletes still require enrollment
+  and an active trainer relationship.
 - The athlete dashboard contains today's workouts and the completion,
   reaction, and comment activity feed only. Trainer tools live in the trainer
   workspace; climbing charts live under Progress, not dashboard feature cards.

@@ -4823,6 +4823,29 @@ describe('workoutInstances', () => {
     );
   });
 
+  it('allows owner self-assignment of an assignable program without enrollment',
+      async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('programs').doc('owned-assignable').set({
+        ownerId: ATHLETE,
+        type: 'assignable',
+        status: 'published',
+        currentVersion: 1,
+        folderId: 'folder-1',
+      });
+    });
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    await assertSucceeds(
+      db.collection('workoutInstances').doc('inst-owner-self').set({
+        programId: 'owned-assignable',
+        programOwnerId: ATHLETE,
+        athleteId: ATHLETE,
+        assignedBy: ATHLETE,
+        status: 'scheduled',
+      })
+    );
+  });
+
   it('allows self-assignment for personal programs', async () => {
     // Athlete owns their own personal program
     await testEnv.withSecurityRulesDisabled(async (ctx) => {

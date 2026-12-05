@@ -43,21 +43,20 @@ final myEnrollmentsProvider = StreamProvider<List<Enrollment>>((ref) {
   return repo.watchMyEnrollments(user.uid);
 });
 
-/// Combines enrolled programs with personal programs owned by the athlete.
+/// Combines enrolled programs with all programs owned by the athlete.
 List<Program> athleteAccessiblePrograms({
   required Iterable<Program> enrolledPrograms,
   required Iterable<Program> ownedPrograms,
 }) {
   final byId = <String, Program>{
     for (final program in enrolledPrograms) program.id: program,
-    for (final program in ownedPrograms)
-      if (program.isPersonal) program.id: program,
+    for (final program in ownedPrograms) program.id: program,
   };
   return byId.values.toList()
     ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 }
 
-/// Resolves active enrollments and owned personal programs for self-service.
+/// Resolves active enrollments and owned programs for self-service.
 final myEnrolledProgramsProvider = FutureProvider<List<Program>>((ref) async {
   final enrollments = await ref.watch(myEnrollmentsProvider.future);
   final repo = ref.watch(programRepositoryProvider);
