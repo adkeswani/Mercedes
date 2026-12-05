@@ -67,7 +67,8 @@ void main() {
       await wait('activity selection', find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('activity-chart-weight')), findsNothing);
-      await tester.tap(find.byType(CheckboxListTile).first);
+      await tester.tap(find.widgetWithText(
+          CheckboxListTile, 'Browser Trainer Exercise'));
       await tester.pumpAndSettle();
       final chart = find.byKey(const Key('activity-chart-weight'));
       await tester.scrollUntilVisible(chart, 250,
