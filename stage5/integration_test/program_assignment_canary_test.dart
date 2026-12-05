@@ -350,6 +350,7 @@ void main() {
             mode: ExerciseMode.reps,
             sets: 4,
             reps: 15,
+            weight: 0,
           )
         ],
       ),
