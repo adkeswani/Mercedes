@@ -1,0 +1,92 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stage5/core/enums.dart';
+import 'package:stage5/features/progress/data/activity_progress_repository.dart';
+import 'package:stage5/features/progress/domain/climbing_progress.dart';
+import 'package:stage5/features/programs/data/program_repository.dart';
+import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
+import 'package:stage5/features/workouts/data/workout_template_repository.dart';
+import 'package:stage5/features/workouts/domain/workout_template.dart';
+
+class _Templates extends WorkoutTemplateRepository {
+  _Templates(FakeFirebaseFirestore db) : super(firestore: db);
+  final calls = <int>[];
+  bool missing = false;
+  @override
+  Future<WorkoutTemplateVersion?> getVersion(String id, int version) async {
+    calls.add(version);
+    return missing
+        ? null
+        : WorkoutTemplateVersion(
+            versionNumber: version,
+            publishedAt: DateTime(2026),
+            blocks: [
+              StandardExerciseBlock(
+                  blockId: 'b',
+                  sortOrder: 0,
+                  exercise: ExerciseSlot(
+                    exerciseId: 'instructions',
+                    slotId: 'activity',
+                    sortOrder: 0,
+                    exerciseName: 'Press',
+                    mode: ExerciseMode.reps,
+                  )),
+            ],
+          );
+  }
+}
+
+void main() {
+  test(
+      'pages all workout categories, isolates athletes and caches pinned versions',
+      () async {
+    final db = FakeFirebaseFirestore();
+    final templates = _Templates(db);
+    final date = DateTime(2026, 11, 6);
+    for (var i = 0; i < 107; i++) {
+      await db.collection('workoutInstances').doc('completion-$i').set({
+        'programId': 'authorization-container',
+        'programVersion': 0,
+        'athleteId': i == 105 ? 'other-athlete' : 'athlete',
+        'workoutTemplateId': 'template',
+        'workoutTemplateVersion': i == 104 ? 2 : 1,
+        'scheduledDate': '2020-01-01',
+        'assignedBy': 'trainer',
+        'assignedAt': Timestamp.fromDate(date),
+        'status': i == 106 ? 'scheduled' : 'completed',
+        'workoutType': i.isEven ? 'climbingPower' : 'fullBody',
+        'completedAt': Timestamp.fromDate(date),
+        'createdAt': Timestamp.fromDate(date),
+        'updatedAt': Timestamp.fromDate(date),
+        'actualsBySlot': {
+          'activity': {
+            'exerciseId': 'instructions',
+            'slotId': 'activity',
+            'mode': 'reps',
+            'reps': 8,
+            'weight': 0,
+          },
+        },
+      });
+    }
+    final repository = ActivityProgressRepository(
+      instances: WorkoutInstanceRepository(firestore: db),
+      templates: templates,
+      programs: ProgramRepository(firestore: db),
+    );
+    final range = ProgressPreset.month.range(DateTime(2026, 11, 7));
+    final report = await repository.load(athleteId: 'athlete', range: range);
+    expect(report.observations, hasLength(105));
+    expect(templates.calls.toSet(), {1, 2});
+    expect(templates.calls, hasLength(2));
+    expect(
+        report.observations.every((o) => progressProgramId(o.instance) == null),
+        isTrue);
+    templates.missing = true;
+    await expectLater(
+      repository.load(athleteId: 'athlete', range: range),
+      throwsStateError,
+    );
+  });
+}

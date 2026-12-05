@@ -114,7 +114,7 @@ void main() {
             sortOrder: 0,
             mode: ExerciseMode.reps,
             sets: 3,
-            reps: '8-12',
+            reps: 8,
           ),
           ExercisePrescription(
             exerciseId: 'ex2',
@@ -227,14 +227,14 @@ void main() {
         sortOrder: 0,
         mode: ExerciseMode.reps,
         sets: 3,
-        reps: '8-12',
-        weight: '135 lb',
+        reps: 8,
+        weight: 135,
         restSeconds: 90,
         notes: 'Focus on form',
       );
       expect(prescription.mode, ExerciseMode.reps);
       expect(prescription.sets, 3);
-      expect(prescription.reps, '8-12');
+      expect(prescription.reps, 8);
     });
 
     test('time mode with duration', () {

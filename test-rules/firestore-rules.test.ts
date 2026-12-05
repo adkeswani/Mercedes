@@ -2128,7 +2128,7 @@ describe('workoutTemplates', () => {
       exerciseVersion: 1,
       sortOrder: 0,
       exerciseName: 'Squat',
-      prescription: { mode: 'reps', sets: 5, reps: '5' },
+      prescription: { mode: 'reps', sets: 5, reps: 5 },
     }, {
       slotId: 'slot-2',
       blockId: 'circuit-1',
@@ -5186,6 +5186,48 @@ describe('workoutInstances', () => {
     );
   });
 
+  it('requires numeric reps and pounds for every generic reps slot', async () => {
+    await seedInstance();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const version = ctx.firestore().collection('workoutTemplates').doc('w1')
+        .collection('workoutTemplateVersions').doc('1');
+      const slot = { slotId: 'numeric', exerciseId: 'e1', blockSortOrder: 0,
+        prescription: { mode: 'reps' } };
+      await version.set({ versionNumber: 1, storageFormat: 'typedWorkoutBlocksV1',
+        blockCount: 1, slotCount: 1, slots: [slot],
+        blocks: [{ blockId: 'numeric-block', type: 'standardExercise' }] });
+    });
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    const instance = db.collection('workoutInstances').doc(INSTANCE_ID);
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('workoutInstances').doc(INSTANCE_ID).update({
+        actualsStorageFormat: 'slotResultsSubcollection', actualSlotIds: [],
+      });
+    });
+    await assertFails(instance.update({
+      status: 'completed', rpe: 7, durationMinutes: 60, updatedAt: serverTimestamp(),
+    }));
+    const complete = (result: Record<string, unknown> | null) => {
+      const batch = db.batch();
+      batch.update(instance, { status: 'completed', rpe: 7, durationMinutes: 60,
+        actualsStorageFormat: 'slotResultsSubcollection',
+        actualSlotIds: result ? ['numeric'] : [], actuals: deleteField(),
+        updatedAt: serverTimestamp() });
+      if (result) batch.set(instance.collection('slotResults').doc('numeric'), {
+        exerciseId: 'e1', slotOrder: 0, mode: 'reps', ...result,
+      });
+      return batch.commit();
+    };
+    for (const invalid of [
+      null, { reps: '8', weight: 0 }, { reps: 8, weight: '50' },
+      { reps: 0, weight: 0 }, { reps: 8, weight: -1 },
+      { reps: 8, weight: 2.5 }, { reps: 8 }, { weight: 0 },
+      { reps: 8, weight: 0, sets: 0 },
+      { mode: 'time', durationSeconds: 30 },
+    ]) await assertFails(complete(invalid));
+    await assertSucceeds(complete({ reps: 8, weight: 0, sets: 3 }));
+  });
+
   it('allows athlete completion actuals keyed by stable slot ID', async () => {
     await seedInstance();
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
@@ -5225,7 +5267,7 @@ describe('workoutInstances', () => {
       updatedAt: serverTimestamp(),
     });
     batch.set(instance.collection('slotResults').doc('slot-1'), {
-      exerciseId: 'e1', slotOrder: 0, mode: 'reps', sets: 5, reps: '5',
+      exerciseId: 'e1', slotOrder: 0, mode: 'reps', sets: 5, reps: 5, weight: 0,
     });
     await assertSucceeds(batch.commit());
     const rewrite = db.batch();

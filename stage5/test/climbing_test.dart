@@ -167,7 +167,7 @@ void main() {
           exerciseName: 'Climbing Circuit',
           sortOrder: 0,
           mode: ExerciseMode.reps,
-          reps: '3'),
+          reps: 3),
     ]) {
       expect(
           ClimbingCircuitBlock(

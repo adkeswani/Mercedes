@@ -185,6 +185,82 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets(
+      'unfinished numeric activity inputs survive reload without defaulting',
+      (tester) async {
+    await _seedWorkoutWithExercises(firestore);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    final reps = find.widgetWithText(TextField, 'Reps');
+    final weight = find.widgetWithText(TextField, 'Weight (lb)');
+    await tester.enterText(reps, '8-');
+    await tester.enterText(weight, '');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(localStore.value!.slotInputs['slot-pushup']!['reps'], '8-');
+    expect(localStore.value!.slotInputs['slot-pushup']!['weight'], '');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(reps).controller!.text, '8-');
+    expect(tester.widget<TextField>(weight).controller!.text, '');
+    final complete = find.text('Mark as Completed');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.scrollUntilVisible(complete, 250,
+        scrollable: find
+            .descendant(
+              of: find.byKey(WorkoutCompletionScreen.listKey),
+              matching: find.byType(Scrollable),
+            )
+            .first);
+    await tester.tap(complete);
+    await tester.pumpAndSettle();
+    expect(
+      (await firestore.collection('workoutInstances').doc('instance-2').get())
+          .data()!['status'],
+      'scheduled',
+    );
+    expect(find.textContaining('whole number'), findsWidgets);
+  });
+
+  testWidgets('newer generic draft restoration updates visible controllers',
+      (tester) async {
+    await _seedWorkoutWithExercises(firestore);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    final reps = find.widgetWithText(TextField, 'Reps');
+    final weight = find.widgetWithText(TextField, 'Weight (lb)');
+    await tester.enterText(reps, '8');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    final saved = localStore.value!;
+    await container.read(workoutCompletionDraftRepositoryProvider).save(
+          WorkoutCompletionDraft.fromMap({
+            ...saved.toMap(),
+            'revision': saved.revision + 3,
+            'clientId': 'other-tab',
+            'slotInputs': {
+              ...saved.slotInputs,
+              'slot-pushup': {
+                ...saved.slotInputs['slot-pushup']!,
+                'reps': '12',
+                'weight': '50',
+              },
+            },
+          }),
+        );
+    await tester.enterText(weight, '60');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(reps).controller!.text, '12');
+    expect(tester.widget<TextField>(weight).controller!.text, '50');
+    await tester.enterText(weight, '60');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(localStore.value!.slotInputs['slot-pushup']!['reps'], '12');
+  });
+
   testWidgets('desktop keeps a continuous list with spaced exercises',
       (tester) async {
     await _seedWorkoutWithExercises(firestore);
@@ -817,7 +893,7 @@ void main() {
     expect(find.byType(BoundedScrollableText), findsWidgets);
     expect(setsFieldInPushupCard, findsOneWidget);
     expect(find.widgetWithText(TextField, 'Reps'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Weight'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Weight (lb)'), findsOneWidget);
 
     expect(instructionsInPushupCard, findsOneWidget);
     await tester.tap(find.byIcon(Icons.expand_less).first);
@@ -830,7 +906,7 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextField, 'Sets'), '4');
     await tester.enterText(find.widgetWithText(TextField, 'Reps'), '12');
-    await tester.enterText(find.widgetWithText(TextField, 'Weight'), '60kg');
+    await tester.enterText(find.widgetWithText(TextField, 'Weight (lb)'), '60');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump();
 
@@ -851,8 +927,8 @@ void main() {
         .doc('slot-pushup')
         .get();
     expect(results.data()?['sets'], 4);
-    expect(results.data()?['reps'], '12');
-    expect(results.data()?['weight'], '60kg');
+    expect(results.data()?['reps'], 12);
+    expect(results.data()?['weight'], 60);
   });
 
   testWidgets(
@@ -1213,7 +1289,7 @@ Future<void> _seedWorkoutWithExercises(FakeFirebaseFirestore firestore) async {
         'exerciseVersion': 1,
         'sortOrder': 0,
         'exerciseName': 'Push Up',
-        'prescription': {'mode': 'reps', 'sets': 3, 'reps': '10'},
+        'prescription': {'mode': 'reps', 'sets': 3, 'reps': 10, 'weight': 0},
       },
       {
         'slotId': 'slot-boulder',

@@ -84,11 +84,11 @@ void main() {
         mode: ExerciseMode.reps,
         exerciseName: 'Squat',
         sets: 3,
-        reps: '8-12',
+        reps: 8,
       );
-      final updated = p.copyWith(sets: 5, reps: '5');
+      final updated = p.copyWith(sets: 5, reps: 5);
       expect(updated.sets, 5);
-      expect(updated.reps, '5');
+      expect(updated.reps, 5);
       expect(updated.exerciseName, 'Squat');
       expect(updated.exerciseId, 'ex1');
       expect(updated.exerciseVersion, 4);
@@ -234,7 +234,7 @@ void main() {
           mode: ExerciseMode.reps,
           exerciseName: 'Campus Board',
           sets: 5,
-          reps: '5',
+          reps: 5,
         ),
         ExercisePrescription(
           exerciseId: 'ex2',
@@ -435,7 +435,7 @@ void main() {
         'prescription': {
           'mode': 'reps',
           'sets': 3,
-          'reps': '10',
+          'reps': 10,
           'durationSeconds': null,
           'weight': null,
           'restSeconds': null,
@@ -476,7 +476,7 @@ void main() {
               sortOrder: 0,
               mode: ExerciseMode.reps,
               sets: 3,
-              reps: '10',
+              reps: 10,
             ),
           ),
         ],
@@ -559,7 +559,7 @@ void main() {
             'sortOrder': 5,
             'mode': 'reps',
             'sets': 3,
-            'reps': '5',
+            'reps': 5,
           },
           {
             'exerciseId': 'ex1',
@@ -861,8 +861,8 @@ void main() {
             mode: ExerciseMode.reps,
             exerciseName: 'Bench Press',
             sets: 4,
-            reps: '6-8',
-            weight: '185 lb',
+            reps: 6,
+            weight: 185,
             restSeconds: 120,
             notes: 'Pause at bottom',
           ),
@@ -877,8 +877,8 @@ void main() {
       expect(p.exerciseName, 'Bench Press');
       expect(p.mode, ExerciseMode.reps);
       expect(p.sets, 4);
-      expect(p.reps, '6-8');
-      expect(p.weight, '185 lb');
+      expect(p.reps, 6);
+      expect(p.weight, 185);
       expect(p.restSeconds, 120);
       expect(p.notes, 'Pause at bottom');
     });
@@ -1004,7 +1004,7 @@ void main() {
             mode: ExerciseMode.reps,
             exerciseName: 'Bench Press',
             sets: 3,
-            reps: '8-12',
+            reps: 8,
           ),
         ],
         userId: 'user1',

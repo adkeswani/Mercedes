@@ -208,7 +208,7 @@ void main() {
       sortOrder: 0,
       mode: ExerciseMode.reps,
       sets: 3,
-      reps: '10',
+      reps: 10,
     );
     await workouts.publishVersion(
       templateId: templateId,
@@ -278,7 +278,7 @@ void main() {
         await workouts.publishVersion(
           templateId: templateId,
           userId: uid,
-          exercises: [slot.copyWith(sets: 4, reps: '15')],
+          exercises: [slot.copyWith(sets: 4, reps: 15)],
         ),
         2);
     final refs = [singleId, copiedId]
@@ -326,7 +326,7 @@ void main() {
     );
     final latest = await workouts.getVersion(templateId, 2);
     expect(latest!.exercises.single.sets, 4);
-    expect(latest.exercises.single.reps, '15');
+    expect(latest.exercises.single.reps, 15);
     GoRouter.of(tester.element(find.byKey(authenticatedAppEntryKey)))
         .go('/athlete/workouts/$singleId');
     await _waitFor(tester, waits, find.byKey(WorkoutCompletionScreen.titleKey),
@@ -349,7 +349,7 @@ void main() {
             exerciseId: exerciseId,
             mode: ExerciseMode.reps,
             sets: 4,
-            reps: '15',
+            reps: 15,
           )
         ],
       ),

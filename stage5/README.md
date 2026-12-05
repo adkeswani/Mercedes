@@ -196,6 +196,31 @@ Implemented in this slice:
   exercise version for every occurrence.
 - Workout completion actuals keyed by slot ID so repeated exercises are
   unambiguous.
+- Activity prescriptions use optional positive whole-number sets/reps and
+  nonnegative whole-number weight in pounds. Generic reps-mode activities
+  require actual reps and weight on completion; prescriptions prefill those
+  fields, but explicitly cleared or unfinished inputs stay recoverable in
+  drafts and cannot be finalized. Sets remain optional and positive. Weight
+  `0` means no added weight, not the athlete's body mass.
+- Progress > Activity progress lists generic activities from all workout
+  categories, including mixed climbing workouts. Temporarily select activities
+  across workouts/programs to combine all their recordings in the chosen date
+  range. Sources retain pinned workout version and slot identity; no automatic
+  movement matching or saved grouping is introduced. Reps, weight (lb), and
+  recorded duration have separate charts; points are recorded completions,
+  oldest to newest, rather than a continuously scaled date axis. History links
+  open pinned completed workouts. Missing values are not zero; AMRAP rounds
+  remain contextual history. Per-set logging, volume, estimated 1RM, and
+  canonical movement identities are not inferred from existing records.
+- The pre-production integer-schema reset deliberately discards incompatible
+  completions and affected generic drafts instead of converting free text.
+  Run `node scripts\reset-incompatible-activity-data.js --project mercedes-app-11ce2`
+  from the repository root to inventory exact affected records without writing.
+  Append `--apply --allow-production` to execute an explicitly authorized reset.
+  It clears obsolete text prescriptions while preserving template IDs,
+  activity structure, compatible history, and unrelated data. Incompatible
+  mixed-workout completions are deleted as a whole, including climbing results.
+  Ownership, update-time checks, and a fresh post-reset inventory guard writes.
 - Shared stable tags, type-scoped flat folders, and immutable copy provenance
   for exercise, workout, and program headers. All three Trainer libraries now
   expose folder CRUD, safe move-to-Unfiled deletion, item move/tag editing,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stage5/features/workouts/domain/activity_recording_input.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:stage5/core/enums.dart';
@@ -368,7 +369,8 @@ class _ExerciseSlotRowState extends State<_ExerciseSlotRow> {
     super.initState();
     _setsController =
         TextEditingController(text: widget.slot.sets?.toString() ?? '');
-    _repsController = TextEditingController(text: widget.slot.reps ?? '');
+    _repsController =
+        TextEditingController(text: widget.slot.reps?.toString() ?? '');
   }
 
   @override
@@ -384,9 +386,9 @@ class _ExerciseSlotRowState extends State<_ExerciseSlotRow> {
         sets: _setsController.text.trim().isEmpty
             ? null
             : int.tryParse(_setsController.text),
-        reps: _repsController.text.trim().isEmpty
-            ? null
-            : _repsController.text.trim(),
+        reps: int.tryParse(_repsController.text.trim()),
+        clearSets: _setsController.text.trim().isEmpty,
+        clearReps: _repsController.text.trim().isEmpty,
       ),
     );
   }
@@ -407,20 +409,27 @@ class _ExerciseSlotRowState extends State<_ExerciseSlotRow> {
                     children: [
                       SizedBox(
                         width: 72,
-                        child: TextField(
+                        child: TextFormField(
                           controller: _setsController,
                           decoration: const InputDecoration(labelText: 'Sets'),
                           keyboardType: TextInputType.number,
                           onChanged: (_) => _emit(),
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          validator: (text) => activityIntegerError(text,
+                              label: 'Sets', minimum: 1),
                         ),
                       ),
                       const SizedBox(width: 12),
                       SizedBox(
                         width: 96,
-                        child: TextField(
+                        child: TextFormField(
                           controller: _repsController,
                           decoration: const InputDecoration(labelText: 'Reps'),
                           onChanged: (_) => _emit(),
+                          keyboardType: TextInputType.number,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          validator: (text) => activityIntegerError(text,
+                              label: 'Reps', minimum: 1),
                         ),
                       ),
                     ],
@@ -463,7 +472,8 @@ class _EditorScaffold extends StatelessWidget {
         bottom: MediaQuery.of(context).viewInsets.bottom + 16,
       ),
       child: SingleChildScrollView(
-        child: Column(
+        child: Form(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -471,12 +481,17 @@ class _EditorScaffold extends StatelessWidget {
             const SizedBox(height: 16),
             ...children,
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: saveEnabled ? onSave : null,
-              child: const Text('Save'),
-            ),
+            Builder(
+                builder: (formContext) => FilledButton(
+                      onPressed: saveEnabled
+                          ? () {
+                              if (Form.of(formContext).validate()) onSave();
+                            }
+                          : null,
+                      child: const Text('Save'),
+                    )),
           ],
-        ),
+        )),
       ),
     );
   }

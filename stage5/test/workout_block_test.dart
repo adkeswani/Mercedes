@@ -15,7 +15,7 @@ ExerciseSlot slot(
     sortOrder: sortOrder,
     mode: mode,
     sets: 3,
-    reps: '8-12',
+    reps: 8,
   );
 }
 

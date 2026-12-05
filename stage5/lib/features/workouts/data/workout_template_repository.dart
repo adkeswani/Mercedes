@@ -718,9 +718,9 @@ class WorkoutTemplateRepository {
       exerciseName: data['exerciseName'] as String?,
       mode: _parseExerciseMode(prescription['mode'] as String?),
       sets: prescription['sets'] as int?,
-      reps: prescription['reps'] as String?,
+      reps: prescription['reps'] as int?,
       durationSeconds: prescription['durationSeconds'] as int?,
-      weight: prescription['weight'] as String?,
+      weight: prescription['weight'] as int?,
       restSeconds: prescription['restSeconds'] as int?,
       notes: prescription['notes'] as String?,
     );

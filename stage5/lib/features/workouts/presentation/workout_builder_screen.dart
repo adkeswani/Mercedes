@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stage5/features/workouts/domain/activity_recording_input.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -250,7 +251,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
             sortOrder: 0,
             mode: ExerciseMode.reps,
             sets: 3,
-            reps: '8-12',
+            reps: 8,
           ),
         );
   }
@@ -544,7 +545,7 @@ class _WorkoutBlockCard extends ConsumerWidget {
     if (exercise.durationSeconds != null) {
       parts.add('${exercise.durationSeconds}s');
     }
-    if (exercise.weight != null) parts.add(exercise.weight!);
+    if (exercise.weight != null) parts.add('${exercise.weight} lb');
     return parts.join(' · ');
   }
 
@@ -670,13 +671,13 @@ class _PrescriptionEditorState extends State<_PrescriptionEditor> {
       text: widget.prescription.sets?.toString() ?? '',
     );
     _repsController = TextEditingController(
-      text: widget.prescription.reps ?? '',
+      text: widget.prescription.reps?.toString() ?? '',
     );
     _durationController = TextEditingController(
       text: widget.prescription.durationSeconds?.toString() ?? '',
     );
     _weightController = TextEditingController(
-      text: widget.prescription.weight ?? '',
+      text: widget.prescription.weight?.toString() ?? '',
     );
     _restController = TextEditingController(
       text: widget.prescription.restSeconds?.toString() ?? '',
@@ -698,12 +699,28 @@ class _PrescriptionEditorState extends State<_PrescriptionEditor> {
   }
 
   void _save() {
+    for (final field in [
+      (_setsController.text, 'Sets', 1),
+      (_repsController.text, 'Reps', 1),
+      (_weightController.text, 'Weight (lb)', 0),
+    ]) {
+      final error =
+          activityIntegerError(field.$1, label: field.$2, minimum: field.$3);
+      if (error != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error)));
+        return;
+      }
+    }
     widget.onSave(widget.prescription.copyWith(
       mode: _mode,
       sets: int.tryParse(_setsController.text),
-      reps: _repsController.text.isEmpty ? null : _repsController.text,
+      reps: int.tryParse(_repsController.text.trim()),
       durationSeconds: int.tryParse(_durationController.text),
-      weight: _weightController.text.isEmpty ? null : _weightController.text,
+      weight: int.tryParse(_weightController.text.trim()),
+      clearSets: _setsController.text.trim().isEmpty,
+      clearReps: _repsController.text.trim().isEmpty,
+      clearWeight: _weightController.text.trim().isEmpty,
       restSeconds: int.tryParse(_restController.text),
       notes: _notesController.text.isEmpty ? null : _notesController.text,
     ));
@@ -751,8 +768,8 @@ class _PrescriptionEditorState extends State<_PrescriptionEditor> {
               Expanded(
                 child: TextField(
                   controller: _repsController,
-                  decoration:
-                      const InputDecoration(labelText: 'Reps (e.g. 8-12)'),
+                  decoration: const InputDecoration(labelText: 'Reps'),
+                  keyboardType: TextInputType.number,
                 ),
               ),
             ],
@@ -782,8 +799,9 @@ class _PrescriptionEditorState extends State<_PrescriptionEditor> {
           TextField(
             controller: _weightController,
             decoration: const InputDecoration(
-              labelText: 'Weight (e.g. 135 lb or 70%)',
+              labelText: 'Weight (lb)',
             ),
+            keyboardType: TextInputType.number,
           ),
           const SizedBox(height: 12),
           TextField(

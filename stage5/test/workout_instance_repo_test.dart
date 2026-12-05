@@ -285,7 +285,13 @@ void main() {
             athleteId: 'athlete1',
             rpe: 7,
             durationMinutes: 55,
-            actuals: [],
+            actuals: [
+              ExerciseActual(
+                  exerciseId: 'ex1',
+                  mode: ExerciseMode.reps,
+                  reps: 10,
+                  weight: 0)
+            ],
             expectedWorkoutTemplateId: 'wt1',
             expectedWorkoutTemplateVersion: 1,
           ),
@@ -311,8 +317,8 @@ void main() {
               exerciseId: 'ex1',
               mode: ExerciseMode.reps,
               sets: 3,
-              reps: '10',
-              weight: '135 lb',
+              reps: 10,
+              weight: 135,
             ),
           ],
           loadPoints: 20.0,
@@ -355,6 +361,8 @@ void main() {
               slotId: 'legacy-slot-0',
               exerciseId: 'ex1',
               mode: ExerciseMode.reps,
+              reps: 10,
+              weight: 0,
               attempts: 4,
               sent: true,
             ),
@@ -397,7 +405,10 @@ void main() {
           athleteId: 'athlete1',
           rpe: 7,
           durationMinutes: 55,
-          actuals: [],
+          actuals: [
+            ExerciseActual(
+                exerciseId: 'ex1', mode: ExerciseMode.reps, reps: 10, weight: 0)
+          ],
         );
 
         expect((await draft.get()).exists, isFalse);
@@ -413,7 +424,10 @@ void main() {
           athleteId: 'athlete1',
           rpe: 8,
           durationMinutes: 45,
-          actuals: [],
+          actuals: [
+            ExerciseActual(
+                exerciseId: 'ex1', mode: ExerciseMode.reps, reps: 10, weight: 0)
+          ],
         );
 
         final instance = await repo.getById(id);
@@ -436,7 +450,10 @@ void main() {
           athleteId: 'athlete1',
           rpe: 6,
           durationMinutes: 40,
-          actuals: [],
+          actuals: [
+            ExerciseActual(
+                exerciseId: 'ex1', mode: ExerciseMode.reps, reps: 10, weight: 0)
+          ],
           athleteNotes: 'Original notes',
         );
 
@@ -452,7 +469,8 @@ void main() {
               exerciseId: 'ex1',
               mode: ExerciseMode.reps,
               sets: 4,
-              reps: '8',
+              reps: 8,
+              weight: 0,
             ),
           ],
           athleteNotes: 'Updated notes',
@@ -466,7 +484,7 @@ void main() {
         expect(after.durationMinutes, 40);
         expect(after.athleteNotes, 'Original notes');
         expect(after.loadPoints, isNull);
-        expect(after.actuals, isEmpty);
+        expect(after.actuals.single.reps, before.actuals.single.reps);
       });
     });
 
@@ -483,7 +501,13 @@ void main() {
             athleteId: 'intruder',
             rpe: 7,
             durationMinutes: 45,
-            actuals: const [],
+            actuals: [
+              ExerciseActual(
+                  exerciseId: 'ex1',
+                  mode: ExerciseMode.reps,
+                  reps: 10,
+                  weight: 0)
+            ],
           ),
           throwsStateError,
         );
@@ -529,7 +553,8 @@ void main() {
               exerciseId: 'ex1',
               mode: ExerciseMode.reps,
               sets: 3,
-              reps: '10',
+              reps: 10,
+              weight: 0,
             ),
           ],
         );
@@ -598,7 +623,13 @@ void main() {
             athleteId: 'athlete1',
             rpe: 7,
             durationMinutes: 45,
-            actuals: const [],
+            actuals: [
+              ExerciseActual(
+                  exerciseId: 'ex1',
+                  mode: ExerciseMode.reps,
+                  reps: 10,
+                  weight: 0)
+            ],
           ),
           throwsStateError,
         );
@@ -619,7 +650,7 @@ void main() {
               'exerciseId': 'ex1',
               'mode': 'reps',
               'sets': 3,
-              'reps': '10',
+              'reps': 10,
             },
           ],
         });
@@ -654,7 +685,7 @@ void main() {
               'exerciseId': 'ex1',
               'mode': 'reps',
               'sets': 3,
-              'reps': '10',
+              'reps': 10,
             },
           ],
         });
@@ -669,7 +700,7 @@ void main() {
 
         expect(count, 1);
         final after = await repo.getById(id);
-        expect(after!.actualsBySlot['legacy-slot-0']!.reps, '10');
+        expect(after!.actualsBySlot['legacy-slot-0']!.reps, 10);
       });
 
       test('uses persisted order for gapped legacy prescription results',
@@ -705,7 +736,8 @@ void main() {
               exerciseId: 'ex1',
               mode: ExerciseMode.reps,
               sets: 3,
-              reps: '5',
+              reps: 5,
+              weight: 0,
             ),
           ],
         );
@@ -837,12 +869,15 @@ void main() {
           athleteId: 'athlete1',
           rpe: 7,
           durationMinutes: 45,
-          actuals: const [],
+          actuals: [
+            ExerciseActual(
+                exerciseId: 'ex1', mode: ExerciseMode.reps, reps: 10, weight: 0)
+          ],
         );
 
         expect(
-          (await instanceRef.collection('slotResults').get()).docs,
-          isEmpty,
+          (await instanceRef.collection('slotResults').get()).docs.map((doc) => doc.id),
+          ['legacy-slot-0'],
         );
       });
     });
@@ -882,7 +917,10 @@ void main() {
           athleteId: 'athlete1',
           rpe: 7,
           durationMinutes: 50,
-          actuals: [],
+          actuals: [
+            ExerciseActual(
+                exerciseId: 'ex1', mode: ExerciseMode.reps, reps: 10, weight: 0)
+          ],
         );
 
         final count = await repo.cancelFutureInstances(
@@ -1029,8 +1067,8 @@ void main() {
               exerciseId: 'ex1',
               mode: ExerciseMode.reps,
               sets: 4,
-              reps: '8-10',
-              weight: '185 lb',
+              reps: 8,
+              weight: 185,
               restSeconds: 120,
               notes: 'Pause at bottom',
             ),
@@ -1058,8 +1096,8 @@ void main() {
         expect(instance.actuals.length, 2);
         expect(instance.actuals[0].exerciseId, 'ex1');
         expect(instance.actuals[0].sets, 4);
-        expect(instance.actuals[0].reps, '8-10');
-        expect(instance.actuals[0].weight, '185 lb');
+        expect(instance.actuals[0].reps, 8);
+        expect(instance.actuals[0].weight, 185);
         expect(instance.actuals[0].restSeconds, 120);
         expect(instance.actuals[1].mode, ExerciseMode.time);
         expect(instance.actuals[1].durationSeconds, 30);
@@ -1354,7 +1392,10 @@ void main() {
           athleteId: 'athlete1',
           rpe: 7,
           durationMinutes: 45,
-          actuals: [],
+          actuals: [
+            ExerciseActual(
+                exerciseId: 'ex1', mode: ExerciseMode.reps, reps: 10, weight: 0)
+          ],
         );
 
         final cancelled = await repo.cancelRecurrence(
@@ -1612,7 +1653,10 @@ void main() {
           athleteId: 'athlete1',
           rpe: 7,
           durationMinutes: 45,
-          actuals: [],
+          actuals: [
+            ExerciseActual(
+                exerciseId: 'ex1', mode: ExerciseMode.reps, reps: 10, weight: 0)
+          ],
         );
 
         final programInstance = await fakeFirestore

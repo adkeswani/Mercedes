@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stage5/features/progress/presentation/activity_progress_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -229,6 +230,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           webChild: ProgressHubScreen(),
         ),
         routes: [
+          GoRoute(
+            path: 'activities',
+            builder: (context, state) => const AdaptiveWebWorkspaceRoute(
+              mode: WebWorkspaceMode.athlete,
+              destination: WebWorkspaceDestination.athleteProgress,
+              webChild: ActivityProgressScreen(),
+            ),
+          ),
           GoRoute(
             path: 'climbing',
             builder: (context, state) => const AdaptiveWebWorkspaceRoute(

@@ -979,10 +979,10 @@ $workspaceSeedBody = @{
                                                             integerValue = '3'
                                                         }
                                                         reps = @{
-                                                            stringValue = '10'
+                                                            integerValue = '10'
                                                         }
                                                         weight = @{
-                                                            stringValue = '20kg'
+                                                            integerValue = '20'
                                                         }
                                                         restSeconds = @{
                                                             integerValue = '60'

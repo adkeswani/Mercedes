@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:stage5/features/workouts/domain/activity_recording_input.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -268,6 +269,12 @@ class _WorkoutCompletionScreenState
         final input = draft?.slotInputs[slotId] ?? initialClimbingInput(block);
         validateClimbingInputForBlock(block, input);
         inputs[slotId] = climbingInputForStorage(input);
+      } else {
+        for (final slot in block.slots) {
+          final input = draft?.slotInputs[slot.slotId];
+          inputs[slot.slotId] =
+              input ?? initialActivityInput(block, slot, _actuals[slot.slotId]);
+        }
       }
     }
     _slotInputs
@@ -314,7 +321,9 @@ class _WorkoutCompletionScreenState
         workoutTemplateVersion: instance.workoutTemplateVersion,
         slotInputs: {
           for (final entry in _slotInputs.entries)
-            entry.key: climbingInputForStorage(entry.value),
+            entry.key: entry.value.containsKey('climbingType')
+                ? climbingInputForStorage(entry.value)
+                : entry.value,
         },
       );
       final result = await repository.save(draft);
@@ -405,11 +414,14 @@ class _WorkoutCompletionScreenState
         rpe: _rpe,
         durationMinutes: _durationMinutes,
         actuals: [
-          ..._actuals.values.where((a) => !_slotInputs.containsKey(a.slotId)),
           for (final block in _blocks)
             if (block is ClimbingCircuitBlock || block is FreeClimbingBlock)
               climbingActualFromInput(
-                  block, _slotInputs[block.slots.single.slotId]!),
+                  block, _slotInputs[block.slots.single.slotId]!)
+            else
+              for (final slot in block.slots)
+                activityActualFromInput(
+                    block, slot, _slotInputs[slot.slotId] ?? {}),
         ],
         athleteNotes: _notesController.text.trim().isEmpty
             ? null
@@ -776,14 +788,22 @@ class _WorkoutCompletionScreenState
             },
           )
         else
-          _ExerciseEntryCard(
+          KeyedSubtree(
             key: ValueKey(slot.slotId),
-            slot: slot,
-            block: block,
-            isAthlete: _isAthlete,
-            recordingEnabled: _isAthlete && !instance.isCompleted,
-            onActualChanged: _onActualChanged,
-            initialActual: _actuals[slot.slotId],
+            child: _ExerciseEntryCard(
+              key: ValueKey('${slot.slotId}-$_climbingRestoreRevision'),
+              slot: slot,
+              block: block,
+              isAthlete: _isAthlete,
+              recordingEnabled: _isAthlete && !instance.isCompleted,
+              onActualChanged: _onActualChanged,
+              initialActual: _actuals[slot.slotId],
+              initialInput: _slotInputs[slot.slotId],
+              onInputChanged: (input) {
+                _slotInputs[slot.slotId] = input;
+                _scheduleSave();
+              },
+            ),
           ),
         if (index + 1 < total)
           Padding(
@@ -975,7 +995,7 @@ String _prescriptionSummary(ExerciseSlot exercise) {
     parts.add('${exercise.durationSeconds}s');
   }
   if (exercise.weight != null) {
-    parts.add(exercise.weight!);
+    parts.add('${exercise.weight} lb');
   }
   return parts.join(' · ');
 }
@@ -1045,7 +1065,9 @@ class _ExerciseEntryCard extends ConsumerStatefulWidget {
     required this.isAthlete,
     required this.recordingEnabled,
     required this.onActualChanged,
+    required this.onInputChanged,
     this.initialActual,
+    this.initialInput,
     super.key,
   });
 
@@ -1058,6 +1080,8 @@ class _ExerciseEntryCard extends ConsumerStatefulWidget {
   final bool recordingEnabled;
   final ValueChanged<ExerciseActual> onActualChanged;
   final ExerciseActual? initialActual;
+  final Map<String, dynamic>? initialInput;
+  final ValueChanged<Map<String, dynamic>> onInputChanged;
 
   @override
   ConsumerState<_ExerciseEntryCard> createState() => _ExerciseEntryCardState();
@@ -1128,28 +1152,31 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
     super.initState();
     final slot = widget.slot;
     final actual = widget.initialActual;
+    String text(String key, Object? fallback) =>
+        widget.initialInput?.containsKey(key) == true
+            ? widget.initialInput![key] as String
+            : fallback?.toString() ?? '';
     _setsController = TextEditingController(
-        text: (actual == null ? slot.sets : actual.sets)?.toString() ?? '');
+        text: text('sets', actual == null ? slot.sets : actual.sets));
     _repsController = TextEditingController(
-        text: (actual == null ? slot.reps : actual.reps) ?? '');
+        text: text('reps', actual == null ? slot.reps : actual.reps));
     _weightController = TextEditingController(
-        text: (actual == null ? slot.weight : actual.weight) ?? '');
+        text: text('weight', actual == null ? slot.weight : actual.weight));
     _durationController = TextEditingController(
-      text: (actual == null ? slot.durationSeconds : actual.durationSeconds)
-              ?.toString() ??
-          '',
+      text: text('durationSeconds',
+          actual == null ? slot.durationSeconds : actual.durationSeconds),
     );
     final targetAttempts = widget.block is ClimbingRouteBlock
         ? (widget.block as ClimbingRouteBlock).targetAttempts
         : null;
     _attemptsController = TextEditingController(
-      text:
-          (actual == null ? targetAttempts : actual.attempts)?.toString() ?? '',
+      text: text('attempts', actual == null ? targetAttempts : actual.attempts),
     );
-    _roundsController =
-        TextEditingController(text: actual?.roundsCompleted?.toString() ?? '');
-    _sent = actual?.sent ?? false;
-    _restElapsedSeconds = actual?.restSeconds;
+    _roundsController = TextEditingController(
+        text: text('roundsCompleted', actual?.roundsCompleted));
+    _sent = widget.initialInput?['sent'] as bool? ?? actual?.sent ?? false;
+    _restElapsedSeconds =
+        widget.initialInput?['restSeconds'] as int? ?? actual?.restSeconds;
     if (widget.recordingEnabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _emitActual());
     }
@@ -1168,6 +1195,16 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
 
   void _emitActual() {
     final slot = widget.slot;
+    widget.onInputChanged({
+      'sets': _setsController.text,
+      'reps': _repsController.text,
+      'weight': _weightController.text,
+      'durationSeconds': _durationController.text,
+      'attempts': _attemptsController.text,
+      'roundsCompleted': _roundsController.text,
+      'sent': _sent,
+      'restSeconds': _restElapsedSeconds,
+    });
     widget.onActualChanged(
       ExerciseActual(
         exerciseId: slot.exerciseId,
@@ -1178,16 +1215,12 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
             : int.tryParse(_setsController.text),
         reps: _isClimbing || _isTimed || _isAmrap
             ? null
-            : (_repsController.text.trim().isEmpty
-                ? null
-                : _repsController.text.trim()),
+            : int.tryParse(_repsController.text.trim()),
         durationSeconds:
             _isTimed ? int.tryParse(_durationController.text) : null,
         weight: _isClimbing || _isTimed || _isAmrap
             ? null
-            : (_weightController.text.trim().isEmpty
-                ? null
-                : _weightController.text.trim()),
+            : int.tryParse(_weightController.text.trim()),
         attempts: _isClimbing ? int.tryParse(_attemptsController.text) : null,
         sent: _isClimbing ? _sent : null,
         roundsCompleted: _isAmrap ? int.tryParse(_roundsController.text) : null,
@@ -1412,7 +1445,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
           child: TextField(
             controller: _weightController,
             decoration: const InputDecoration(
-              labelText: 'Weight',
+              labelText: 'Weight (lb)',
               border: OutlineInputBorder(),
               isDense: true,
             ),

@@ -416,7 +416,7 @@ void main() {
               sortOrder: 0,
               mode: ExerciseMode.reps,
               sets: 3,
-              reps: '10',
+              reps: 10,
             ),
           ],
         ),

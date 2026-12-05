@@ -53,9 +53,9 @@ class ExerciseSlot {
   final ExerciseMode mode;
   final String? exerciseName;
   final int? sets;
-  final String? reps;
+  final int? reps;
   final int? durationSeconds;
-  final String? weight;
+  final int? weight;
   final int? restSeconds;
   final String? notes;
 
@@ -68,9 +68,12 @@ class ExerciseSlot {
     ExerciseMode? mode,
     String? exerciseName,
     int? sets,
-    String? reps,
+    int? reps,
     int? durationSeconds,
-    String? weight,
+    int? weight,
+    bool clearSets = false,
+    bool clearReps = false,
+    bool clearWeight = false,
     int? restSeconds,
     String? notes,
   }) {
@@ -82,10 +85,10 @@ class ExerciseSlot {
       sortOrder: sortOrder ?? this.sortOrder,
       mode: mode ?? this.mode,
       exerciseName: exerciseName ?? this.exerciseName,
-      sets: sets ?? this.sets,
-      reps: reps ?? this.reps,
+      sets: clearSets ? null : sets ?? this.sets,
+      reps: clearReps ? null : reps ?? this.reps,
       durationSeconds: durationSeconds ?? this.durationSeconds,
-      weight: weight ?? this.weight,
+      weight: clearWeight ? null : weight ?? this.weight,
       restSeconds: restSeconds ?? this.restSeconds,
       notes: notes ?? this.notes,
     );
@@ -107,6 +110,12 @@ class ExerciseSlot {
     }
     if (sets != null && sets! < 1) {
       throw ArgumentError('sets must be >= 1 when provided');
+    }
+    if (reps != null && reps! < 1) {
+      throw ArgumentError('reps must be >= 1 when provided');
+    }
+    if (weight != null && weight! < 0) {
+      throw ArgumentError('weight must be >= 0 lb when provided');
     }
     if (durationSeconds != null && durationSeconds! < 1) {
       throw ArgumentError('durationSeconds must be >= 1 when provided');
@@ -145,6 +154,7 @@ sealed class WorkoutBlock {
     if (sortOrder < 0) {
       throw ArgumentError('sortOrder must be >= 0');
     }
+
     if (slots.isEmpty) {
       throw ArgumentError('Workout blocks must contain at least one slot');
     }
@@ -170,6 +180,14 @@ sealed class WorkoutBlock {
     }
   }
 }
+
+bool recordsRepsAndWeight(WorkoutBlock block, ExerciseSlot slot) =>
+    slot.mode == ExerciseMode.reps &&
+    block is! TimedIntervalBlock &&
+    block is! AmrapBlock &&
+    block is! ClimbingRouteBlock &&
+    block is! ClimbingCircuitBlock &&
+    block is! FreeClimbingBlock;
 
 class StandardExerciseBlock extends WorkoutBlock {
   StandardExerciseBlock({

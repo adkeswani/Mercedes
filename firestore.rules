@@ -814,13 +814,21 @@ service cloud.firestore {
              && data.prescription is map;
     }
 
+    function validNumericPrescription(prescription) {
+      return (prescription.get('sets', null) == null
+              || (prescription.sets is int && prescription.sets >= 1))
+             && (prescription.get('reps', null) == null
+                 || (prescription.reps is int && prescription.reps >= 1))
+             && (prescription.get('weight', null) == null
+                 || (prescription.weight is int && prescription.weight >= 0));
+    }
+
     function hasOwnedWorkoutSlot(version, data) {
       let block = version.blocks[data.blockSortOrder];
       let climbing = block.type in ['climbingCircuit', 'freeClimbing'];
       return version.get('climbingSlotIds', []).hasAny([data.slotId]) == climbing
-             && (block.type != 'climbingCircuit'
-                 || data.prescription.mode == 'reps')
-             && (block.type != 'freeClimbing' || data.prescription.mode == 'reps')
+             && (!climbing || data.prescription.mode == 'reps')
+             && (climbing || validNumericPrescription(data.prescription))
              && ((((block.type == 'freeClimbing' && data.exerciseId == 'builtin-free-climbing')
                    || (block.type == 'climbingCircuit' && data.exerciseId == 'builtin-climbing-circuit'))
                   && data.exerciseVersion == 1 && data.sortOrder == 0
@@ -1085,14 +1093,14 @@ service cloud.firestore {
                  || (data.sets is int && data.sets >= 1))
              && (!('reps' in data)
                  || data.reps == null
-                 || data.reps is string)
+                 || (data.reps is int && data.reps >= 1))
              && (!('durationSeconds' in data)
                  || data.durationSeconds == null
                  || (data.durationSeconds is int
                      && data.durationSeconds >= 0))
              && (!('weight' in data)
                  || data.weight == null
-                 || data.weight is string)
+                 || (data.weight is int && data.weight >= 0))
              && (!('restSeconds' in data)
                  || data.restSeconds == null
                  || (data.restSeconds is int && data.restSeconds >= 0))
@@ -1111,7 +1119,7 @@ service cloud.firestore {
                  || data.notes is string);
     }
 
-    function validClimbingResultForBlock(rawBlock, rawData, draft, sharded) {
+    function validClimbingResultForBlock(rawBlock, rawData, draft, sharded, prescription) {
       let block = rawBlock;
       let data = rawData;
       return ((block.type in ['climbingCircuit', 'freeClimbing'])
@@ -1132,7 +1140,9 @@ service cloud.firestore {
                        && validClimbingGradeRows(data.freeRows, data.rowIds, false, draft))))
              || (!(block.type in ['climbingCircuit', 'freeClimbing'])
                 && !('climbingType' in data) && !('rpe' in data)
-                && !('circuitRows' in data) && !('freeRows' in data) && !('rowIds' in data));
+                && !('circuitRows' in data) && !('freeRows' in data) && !('rowIds' in data)
+                && (draft || (data.mode == prescription.mode
+                    && validActivityNumbers(block, prescription, data))));
     }
 
     function validTypedResult(version, data) {
@@ -1144,8 +1154,17 @@ service cloud.firestore {
              || (version.storageFormat == 'typedWorkoutBlocksV1'
                 && 'blocks' in version && 'slots' in version && 'slotCount' in version
                 && validClimbingResultForBlock(
-                    version.blocks[version.slots[data.slotOrder].blockSortOrder], data, false, false
+                    version.blocks[version.slots[data.slotOrder].blockSortOrder], data, false, false,
+                    version.slots[data.slotOrder].prescription
                   ));
+    }
+
+    function validActivityNumbers(block, prescription, data) {
+      return !(block.type in ['standardExercise', 'circuit']
+               && prescription.mode == 'reps')
+             || (data.mode == 'reps'
+                 && data.reps is int && data.reps >= 1
+                 && data.weight is int && data.weight >= 0);
     }
 
     function canWriteClimbingSlotResult(instanceId, slotId, data, type) {
@@ -1600,10 +1619,11 @@ service cloud.firestore {
       // Mandatory immutable slot children enforce this manifest for both new
       // types. Legacy versions predate them and retain their completion rules.
       return !exists(path)
-             || !('climbingSlotIds' in get(path).data)
-             || get(path).data.climbingSlotIds.size() == 0
-             || (data.get('actualsStorageFormat', '') == 'slotResultsSubcollection'
-                && data.get('actualSlotIds', []).hasAll(get(path).data.climbingSlotIds));
+             || (hasRequiredActivityResults(get(path).data, data)
+                && (!('climbingSlotIds' in get(path).data)
+                    || get(path).data.climbingSlotIds.size() == 0
+                    || (data.get('actualsStorageFormat', '') == 'slotResultsSubcollection'
+                        && data.get('actualSlotIds', []).hasAll(get(path).data.climbingSlotIds))));
     }
 
     function isOwnerSchedulingUpdate() {
@@ -1699,6 +1719,29 @@ service cloud.firestore {
                   'order', 'revision', 'clientId'
                 ])
              && validFreeClimbingDraftRow(data, rowId, data.keys(), climbingGradePatterns());
+    }
+
+    function hasRequiredActivityResult(version, data, index) {
+      return !('slots' in version) || !('blocks' in version)
+             || version.slots.size() <= index
+             || !(version.blocks[version.slots[index].blockSortOrder].type
+                    in ['standardExercise', 'circuit']
+                  && version.slots[index].prescription.mode == 'reps')
+             || data.actualSlotIds.hasAny([version.slots[index].slotId]);
+    }
+
+    function hasRequiredActivityResults(version, data) {
+      return !('slotCount' in version)
+             || version.get('climbingSlotIds', []).size() == version.slotCount
+             || (hasRequiredActivityResult(version, data, 0)
+                 && hasRequiredActivityResult(version, data, 1)
+                 && hasRequiredActivityResult(version, data, 2)
+                 && hasRequiredActivityResult(version, data, 3)
+                 && hasRequiredActivityResult(version, data, 4)
+                 && hasRequiredActivityResult(version, data, 5)
+                 && hasRequiredActivityResult(version, data, 6)
+                 && hasRequiredActivityResult(version, data, 7)
+                 && hasRequiredActivityResult(version, data, 8));
     }
 
     function hasCompleteDeclaredSlotResults(instanceId, data) {

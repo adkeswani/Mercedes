@@ -102,8 +102,8 @@ void main() {
             '10',
           );
           await tester.enterText(
-            find.widgetWithText(TextField, 'Weight'),
-            '20kg',
+            find.widgetWithText(TextField, 'Weight (lb)'),
+            '20',
           );
         },
       );
@@ -263,8 +263,8 @@ void main() {
         ]),
       );
       expect(bySlotId['slot-standard']?['sets'], 3);
-      expect(bySlotId['slot-standard']?['reps'], '10');
-      expect(bySlotId['slot-standard']?['weight'], '20kg');
+      expect(bySlotId['slot-standard']?['reps'], 10);
+      expect(bySlotId['slot-standard']?['weight'], 20);
       expect(bySlotId['slot-timed']?['durationSeconds'], 35);
       expect(bySlotId['slot-climbing']?['attempts'], 4);
       expect(bySlotId['slot-climbing']?['sent'], isTrue);

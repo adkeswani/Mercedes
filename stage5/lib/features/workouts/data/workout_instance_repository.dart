@@ -1797,9 +1797,9 @@ class WorkoutInstanceRepository {
       exerciseId: data['exerciseId'] as String? ?? '',
       mode: _parseExerciseMode(data['mode'] as String?),
       sets: data['sets'] as int?,
-      reps: data['reps'] as String?,
+      reps: data['reps'] as int?,
       durationSeconds: data['durationSeconds'] as int?,
-      weight: data['weight'] as String?,
+      weight: data['weight'] as int?,
       restSeconds: data['restSeconds'] as int?,
       attempts: data['attempts'] as int?,
       sent: data['sent'] as bool?,
@@ -1863,9 +1863,11 @@ class WorkoutInstanceRepository {
           'Actual for slot $resolvedSlotId references the wrong exercise',
         );
       }
-      actual.validateForBlock(version.blocks.firstWhere(
-        (block) => block.slots.any((slot) => slot.slotId == resolvedSlotId),
-      ));
+      actual.validateForBlock(
+          version.blocks.firstWhere(
+            (block) => block.slots.any((slot) => slot.slotId == resolvedSlotId),
+          ),
+          slot: pinned.slot);
       if (result.containsKey(resolvedSlotId)) {
         throw ArgumentError('Only one actual is allowed per exercise slot');
       }
@@ -1875,6 +1877,13 @@ class WorkoutInstanceRepository {
       };
     }
     for (final block in version.blocks) {
+      for (final slot in block.slots) {
+        if (recordsRepsAndWeight(block, slot) &&
+            !result.containsKey(slot.slotId)) {
+          throw ArgumentError(
+              'Record reps and weight (lb) for ${slot.exerciseName ?? slot.exerciseId}');
+        }
+      }
       if ((block is ClimbingCircuitBlock || block is FreeClimbingBlock) &&
           !result.containsKey(block.slots.single.slotId)) {
         throw ArgumentError('Record a result for ${block.type.name}');

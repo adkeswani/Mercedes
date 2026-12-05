@@ -319,9 +319,9 @@ class ExerciseActual {
   final String exerciseId;
   final ExerciseMode mode;
   final int? sets;
-  final String? reps;
+  final int? reps;
   final int? durationSeconds;
-  final String? weight;
+  final int? weight;
   final int? restSeconds;
 
   /// Number of climbing attempts the athlete made on the route.
@@ -380,9 +380,9 @@ class ExerciseActual {
       exerciseId: data['exerciseId'] as String,
       mode: ExerciseMode.values.byName(data['mode'] as String),
       sets: data['sets'] as int?,
-      reps: data['reps'] as String?,
+      reps: data['reps'] as int?,
       durationSeconds: data['durationSeconds'] as int?,
-      weight: data['weight'] as String?,
+      weight: data['weight'] as int?,
       restSeconds: data['restSeconds'] as int?,
       attempts: data['attempts'] as int?,
       sent: data['sent'] as bool?,
@@ -410,10 +410,16 @@ class ExerciseActual {
     return actual;
   }
 
-  void validateForBlock(WorkoutBlock block) {
+  void validateForBlock(WorkoutBlock block, {ExerciseSlot? slot}) {
     validate();
-    if (mode != block.slots.first.mode) {
+    final pinned = slot ?? block.slots.first;
+    if (mode != pinned.mode) {
       throw ArgumentError('Actual mode must match its pinned exercise slot');
+    }
+    if (recordsRepsAndWeight(block, pinned) &&
+        (reps == null || weight == null)) {
+      throw ArgumentError(
+          'Enter reps and weight (lb) for ${pinned.exerciseName ?? pinned.exerciseId}');
     }
     if (block is ClimbingCircuitBlock) {
       if (climbingType != 'climbingCircuit' ||
@@ -455,6 +461,12 @@ class ExerciseActual {
     }
     if (sets != null && sets! < 1) {
       throw ArgumentError('sets must be >= 1 when provided');
+    }
+    if (reps != null && reps! < 1) {
+      throw ArgumentError('reps must be >= 1 when provided');
+    }
+    if (weight != null && weight! < 0) {
+      throw ArgumentError('weight must be >= 0 lb when provided');
     }
     if (durationSeconds != null && durationSeconds! < 0) {
       throw ArgumentError('durationSeconds must be >= 0 when provided');
