@@ -145,7 +145,9 @@ Implemented in this slice:
 - **Quick add** creates multiple Instruction Library entries using only names
   and descriptions. Descriptions seed the initial instruction text; videos
   and other details can be added through the normal editor later. If a save
-  fails partway through, only unsaved rows remain for retry.
+  fails partway through, only unsaved rows remain for retry. Browser coverage
+  creates three entries, verifies their stored versions, and edits one through
+  the normal editor.
 - The **Instruction Library** holds reusable guidance and videos. Workout
   exercises/activities carry prescriptions and can attach those instructions;
   climbing circuits and free climbing expose **Attach instructions (optional)**.

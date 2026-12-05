@@ -46,10 +46,18 @@ void main() {
 
   Future<void> fill(WidgetTester tester) async {
     final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), ' First ');
-    await tester.enterText(fields.at(1), ' First description ');
-    await tester.enterText(fields.at(2), 'Second');
-    await tester.enterText(fields.at(3), 'Second description');
+    final values = [
+      ' First ',
+      ' First description ',
+      'Second',
+      'Second description'
+    ];
+    for (var i = 0; i < values.length; i++) {
+      await tester.ensureVisible(fields.at(i));
+      await tester.pumpAndSettle();
+      await tester.enterText(fields.at(i), values[i]);
+      await tester.pumpAndSettle();
+    }
   }
 
   testWidgets('creates normal editable instruction versions without videos',
@@ -61,7 +69,15 @@ void main() {
     await tester.tap(find.text('Create instructions'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(ExerciseQuickAddDialog), findsNothing);
+    expect(
+      find.byType(ExerciseQuickAddDialog),
+      findsNothing,
+      reason: find
+          .byType(Text)
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .join(' | '),
+    );
     final headers = await firestore.collection('exerciseTemplates').get();
     expect(headers.docs, hasLength(2));
     for (final header in headers.docs) {
@@ -135,7 +151,15 @@ void main() {
     await tester.tap(find.text('Create instructions'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('1 created.'), findsOneWidget);
+    expect(
+      find.textContaining('1 created.'),
+      findsOneWidget,
+      reason: find
+          .byType(Text)
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .join(' | '),
+    );
     expect(find.byType(TextFormField), findsNWidgets(2));
     expect(find.text('Second'), findsOneWidget);
     expect(find.text('Second description'), findsOneWidget);
@@ -151,9 +175,13 @@ void main() {
     final firestore = FakeFirebaseFirestore();
     await open(tester, ExerciseTemplateRepository(firestore: firestore));
     await fill(tester);
+    await tester.ensureVisible(find.text('Add another instruction'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add another instruction'));
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(6));
+    await tester.ensureVisible(find.byTooltip('Remove instruction').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Remove instruction').first);
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(4));

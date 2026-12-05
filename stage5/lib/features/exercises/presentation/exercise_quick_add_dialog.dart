@@ -76,6 +76,7 @@ class _ExerciseQuickAddDialogState
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(authStateProvider);
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
