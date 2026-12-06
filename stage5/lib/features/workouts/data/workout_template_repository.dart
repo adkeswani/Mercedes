@@ -289,6 +289,7 @@ class WorkoutTemplateRepository {
       'versionNumber': nextVersion,
       'publishedAt': Timestamp.fromDate(now),
       'storageFormat': 'typedWorkoutBlocksV1',
+      'validationFormat': 'chainV1',
       'publishState': 'draft',
       'ownerId': userId,
       'blockCount': typedBlocks.length,
@@ -315,6 +316,7 @@ class WorkoutTemplateRepository {
         );
       }
       final matches = data['publishState'] == 'draft' &&
+          data['validationFormat'] == draftData['validationFormat'] &&
           jsonEncode(data['blockIds']) == jsonEncode(draftData['blockIds']) &&
           jsonEncode(data['slotIds']) == jsonEncode(draftData['slotIds']) &&
           jsonEncode(data['climbingSlotIds']) ==
@@ -331,25 +333,26 @@ class WorkoutTemplateRepository {
       }
     }
     if (shouldCreateDraft) {
-      final draftBatch = _firestore.batch();
-      draftBatch.set(versionRef, draftData);
-      for (var blockIndex = 0; blockIndex < typedBlocks.length; blockIndex++) {
-        final block = typedBlocks[blockIndex];
-        draftBatch.set(
-          versionRef.collection('workoutBlocks').doc(block.blockId),
-          blockMaps[blockIndex],
-        );
-        for (final slot in block.slots) {
-          if (block is ClimbingCircuitBlock) continue;
-          draftBatch.set(
-            versionRef.collection('exerciseSlots').doc(slot.slotId),
+      await versionRef.set(draftData);
+    }
+    for (var blockIndex = 0; blockIndex < typedBlocks.length; blockIndex++) {
+      final block = typedBlocks[blockIndex];
+      final blockRef =
+          versionRef.collection('workoutBlocks').doc(block.blockId);
+      if (shouldCreateDraft || !(await blockRef.get()).exists) {
+        await blockRef.set(blockMaps[blockIndex]);
+      }
+      for (final slot in block.slots) {
+        if (block is ClimbingCircuitBlock) continue;
+        final slotRef = versionRef.collection('exerciseSlots').doc(slot.slotId);
+        if (shouldCreateDraft || !(await slotRef.get()).exists) {
+          await slotRef.set(
             slotMaps.firstWhere(
               (candidate) => candidate['slotId'] == slot.slotId,
             ),
           );
         }
       }
-      await draftBatch.commit();
     }
 
     // Each immutable receipt validates five rows and requires its predecessor.
@@ -370,6 +373,16 @@ class WorkoutTemplateRepository {
       if (!(await slotRef.get()).exists) {
         await slotRef.set(
             slotMaps.firstWhere((s) => s['slotId'] == block.exercise.slotId));
+      }
+    }
+
+    if (draftData['validationFormat'] == 'chainV1') {
+      for (var index = 0; index < slotMaps.length; index++) {
+        final check =
+            versionRef.collection('validationChecks').doc('ready-$index');
+        if (!(await check.get()).exists) {
+          await check.set({'kind': 'ready', 'index': index});
+        }
       }
     }
 
@@ -435,15 +448,45 @@ class WorkoutTemplateRepository {
         await check.reference.delete();
       }
     }
-    final cleanup = _firestore.batch();
-    for (final snapshot in children) {
-      for (final child in snapshot.docs) {
-        cleanup.delete(child.reference);
+    if (draftData?['validationFormat'] == 'chainV1') {
+      for (final snapshot in children) {
+        for (final child in snapshot.docs) {
+          await child.reference.delete();
+        }
+      }
+    } else {
+      final cleanup = _firestore.batch();
+      for (final snapshot in children) {
+        for (final child in snapshot.docs) {
+          cleanup.delete(child.reference);
+        }
+      }
+      await cleanup.commit();
+    }
+    if (draftData?['validationFormat'] == 'chainV1') {
+      for (var index = 0; index < (draftData!['slotCount'] as int); index++) {
+        final check =
+            versionRef.collection('validationChecks').doc('cleared-$index');
+        if (!(await check.get()).exists) {
+          await check.set({'kind': 'cleared', 'index': index});
+        }
       }
     }
-    await cleanup.commit();
     await versionRef.update({'blocksCleared': true});
     await versionRef.update({'slotsCleared': true});
+    if (draftData?['validationFormat'] == 'chainV1') {
+      for (final kind in ['ready', 'cleared']) {
+        final checks = await versionRef.collection('validationChecks').get();
+        final ordered = checks.docs
+            .where((doc) => doc.id.startsWith('$kind-'))
+            .toList()
+          ..sort((a, b) =>
+              (b.data()['index'] as int).compareTo(a.data()['index'] as int));
+        for (final check in ordered) {
+          await check.reference.delete();
+        }
+      }
+    }
     await versionRef.delete();
   }
 

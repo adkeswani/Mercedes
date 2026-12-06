@@ -86,6 +86,311 @@ async function seedProgramWithEnrollment() {
   });
 }
 
+describe('fifty exercise slots', () => {
+  function manifest(count = 50) {
+    const blocks = Array.from({length: count}, (_, i) => ({
+      blockId: `block-${i}`, type: 'standardExercise', sortOrder: i,
+      slotIds: [`slot-${i}`], slotStartOrder: i, slotCount: 1,
+    }));
+    const slots = Array.from({length: count}, (_, i) => ({
+      slotId: `slot-${i}`, blockId: `block-${i}`, blockSortOrder: i,
+      slotOrder: i, sortOrder: 0, exerciseId: 'exercise', exerciseVersion: 1,
+      prescription: {mode: 'reps', reps: 1, weight: 0},
+    }));
+    return {
+      versionNumber: 1, storageFormat: 'typedWorkoutBlocksV1',
+      validationFormat: 'chainV1', publishState: 'draft', ownerId: OWNER,
+      blockCount: count, slotCount: count,
+      blockIds: blocks.map(b => b.blockId), slotIds: slots.map(s => s.slotId),
+      climbingSlotIds: [], blocks, slots,
+    };
+  }
+
+  async function authoring(data = manifest()) {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await db.doc('workoutTemplates/fifty').set({ownerId: OWNER, createdBy: OWNER, currentVersion: 0});
+      for (const id of new Set(data.slots.map(s => s.exerciseId))) {
+        await db.doc(`exerciseTemplates/${id}`).set({ownerId: OWNER, currentVersion: 1});
+        await db.doc(`exerciseTemplates/${id}/exerciseVersions/1`).set({versionNumber: 1});
+      }
+    });
+    const db = testEnv.authenticatedContext(OWNER).firestore();
+    const ref = db.doc('workoutTemplates/fifty/workoutTemplateVersions/1');
+    await assertSucceeds(ref.set(data));
+    return {db, ref, data};
+  }
+
+  async function children(state, omitBlock = -1, omitSlot = -1) {
+    for (let i = 0; i < state.data.slotCount; i++) {
+      if (i !== omitBlock) await assertSucceeds(
+        state.ref.collection('workoutBlocks').doc(`block-${i}`).set(state.data.blocks[i]));
+      if (i !== omitSlot) await assertSucceeds(
+        state.ref.collection('exerciseSlots').doc(`slot-${i}`).set(state.data.slots[i]));
+    }
+  }
+
+  async function sealVersion(state) {
+    const batch = state.db.batch();
+    batch.update(state.ref, {publishState: 'published'});
+    batch.update(state.db.doc('workoutTemplates/fifty'), {currentVersion: 1});
+    return batch.commit();
+  }
+
+  async function seedRecording(data = manifest()) {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await db.doc('workoutTemplates/fifty/workoutTemplateVersions/1')
+        .set({...data, publishState: 'published'});
+      await db.doc('workoutInstances/fifty-instance').set({
+        athleteId: ATHLETE, status: 'scheduled', programOwnerId: OWNER,
+        workoutTemplateId: 'fifty', workoutTemplateVersion: 1,
+        actualsStorageFormat: 'slotResultsSubcollection', actualSlotIds: [],
+      });
+    });
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    return {db, instance: db.doc('workoutInstances/fifty-instance'), data};
+  }
+
+  async function snapshot(state, kind = 'completion', ids = state.data.slotIds) {
+    const ref = state.instance.collection('validationSnapshots').doc('generation');
+    await assertSucceeds(ref.set({
+      kind, athleteId: ATHLETE, workoutTemplateId: 'fifty', workoutTemplateVersion: 1,
+      slotCount: 50, slotIds: ids,
+      ...(kind === 'draft' ? {revision: 1, clientId: 'client'} : {completionToken: null}),
+    }));
+    return ref;
+  }
+
+  const result = (i: number) => ({
+    slotOrder: i, value: {exerciseId: 'exercise', slotOrder: i, mode: 'reps', reps: i + 1, weight: 0},
+  });
+
+  async function finish(state, ref) {
+    return state.instance.update({
+      status: 'completed', completedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      rpe: 6, durationMinutes: 45, actualsStorageFormat: 'validatedSnapshotV1',
+      actualSlotIds: state.data.slotIds, actualSnapshotId: ref.id,
+    });
+  }
+
+  it('publishes fifty blocks with all pins checked, including the last', async () => {
+    const data = manifest();
+    data.slots.forEach((slot, i) => { slot.exerciseId = `exercise-${i}`; });
+    const state = await authoring(data);
+    await children(state);
+    for (let i = 0; i < 50; i++) {
+      await assertSucceeds(state.ref.collection('validationChecks').doc(`ready-${i}`).set({kind: 'ready', index: i}));
+    }
+    await assertSucceeds(sealVersion(state));
+    await assertFails(state.ref.collection('exerciseSlots').doc('slot-49').update({exerciseId: 'wrong'}));
+    await assertFails(testEnv.authenticatedContext(STRANGER).firestore()
+      .doc('workoutTemplates/fifty/workoutTemplateVersions/1/validationChecks/ready-49')
+      .set({kind: 'ready', index: 49}));
+  });
+
+  it('rejects fifty-one and invalid manifest content beyond slot nine', async () => {
+    const state = await authoring();
+    await assertFails(state.ref.collection('exerciseSlots').doc('slot-49')
+      .set({...state.data.slots[49], exerciseVersion: 2}));
+    await assertFails(state.ref.collection('workoutBlocks').doc('block-49')
+      .set({...state.data.blocks[49], slotStartOrder: 48}));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await ctx.firestore().doc('workoutTemplates/fifty/workoutTemplateVersions/1').delete();
+    });
+
+    await assertFails(state.ref.set(manifest(51)));
+    const invalid = manifest();
+    invalid.slots[49].exerciseId = 'foreign';
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await ctx.firestore().doc('exerciseTemplates/foreign').set({ownerId: STRANGER, currentVersion: 1});
+      await ctx.firestore().doc('exerciseTemplates/foreign/exerciseVersions/1').set({versionNumber: 1});
+    });
+    await assertSucceeds(state.ref.set(invalid));
+    await assertFails(state.ref.collection('exerciseSlots').doc('slot-49').set(invalid.slots[49]));
+  });
+
+  it('validates the last of fifty slots within one circuit block', async () => {
+    const data = manifest();
+    data.blocks = [{
+      blockId: 'circuit', type: 'circuit', sortOrder: 0, slotStartOrder: 0,
+      slotIds: data.slotIds, slotCount: 50, rounds: 2, restBetweenRoundsSeconds: 0,
+    }];
+    data.blockCount = 1;
+    data.blockIds = ['circuit'];
+    data.slots.forEach((s, i) => {
+      s.blockId = 'circuit'; s.blockSortOrder = 0; s.sortOrder = i;
+    });
+    const state = await authoring(data);
+    await assertSucceeds(state.ref.collection('workoutBlocks').doc('circuit').set(data.blocks[0]));
+    for (let i = 0; i < 49; i++) {
+      await assertSucceeds(state.ref.collection('exerciseSlots').doc(`slot-${i}`).set(data.slots[i]));
+      await assertSucceeds(state.ref.collection('validationChecks').doc(`ready-${i}`).set({kind: 'ready', index: i}));
+    }
+    await assertFails(state.ref.collection('exerciseSlots').doc('slot-49').set({...data.slots[49], sortOrder: 48}));
+    await assertFails(sealVersion(state));
+    await assertSucceeds(state.ref.collection('exerciseSlots').doc('slot-49').set(data.slots[49]));
+    await assertSucceeds(state.ref.collection('validationChecks').doc('ready-49').set({kind: 'ready', index: 49}));
+    await assertSucceeds(sealVersion(state));
+  });
+
+  it('cannot publish missing children or skip receipt ten or fifty', async () => {
+    const state = await authoring();
+    await children(state, 49);
+    await assertFails(state.ref.collection('validationChecks').doc('ready-9').set({kind: 'ready', index: 9}));
+    for (let i = 0; i < 49; i++) {
+      await assertSucceeds(state.ref.collection('validationChecks').doc(`ready-${i}`).set({kind: 'ready', index: i}));
+    }
+    await assertFails(state.ref.collection('validationChecks').doc('ready-49').set({kind: 'ready', index: 49}));
+    await assertFails(sealVersion(state));
+    await assertSucceeds(state.ref.collection('workoutBlocks').doc('block-49').set(state.data.blocks[49]));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await ctx.firestore().doc('workoutTemplates/fifty/workoutTemplateVersions/1/exerciseSlots/slot-49').delete();
+    });
+    await assertFails(state.ref.collection('validationChecks').doc('ready-49').set({kind: 'ready', index: 49}));
+  });
+
+  it('completes fifty results without exceeding access budgets', async () => {
+    const state = await seedRecording();
+    const ref = await snapshot(state);
+    for (let i = 0; i < 50; i++) {
+      await assertSucceeds(ref.collection('inputs').doc(`slot-${i}`).set(result(i)));
+      await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
+    }
+    await assertFails(state.instance.update({
+      status: 'completed', completedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      actualsStorageFormat: 'validatedSnapshotV1', actualSnapshotId: ref.id,
+      actualSlotIds: [...state.data.slotIds, 'slot-50'],
+    }));
+    await assertSucceeds(finish(state, ref));
+  });
+
+  it('cleans fifty draft children and receipts before a version number can be reused', async () => {
+    const state = await authoring();
+    await children(state);
+    for (let i = 0; i < 50; i++) {
+      await assertSucceeds(state.ref.collection('validationChecks').doc(`ready-${i}`).set({kind: 'ready', index: i}));
+    }
+    await assertSucceeds(state.ref.update({publishState: 'deleting'}));
+    await assertFails(state.ref.update({blocksCleared: true}));
+    for (let i = 0; i < 50; i++) {
+      await assertSucceeds(state.ref.collection('workoutBlocks').doc(`block-${i}`).delete());
+      await assertSucceeds(state.ref.collection('exerciseSlots').doc(`slot-${i}`).delete());
+      await assertSucceeds(state.ref.collection('validationChecks').doc(`cleared-${i}`).set({kind: 'cleared', index: i}));
+    }
+    await assertSucceeds(state.ref.update({blocksCleared: true}));
+    await assertSucceeds(state.ref.update({slotsCleared: true}));
+    await assertFails(state.ref.delete());
+    await assertFails(state.ref.collection('validationChecks').doc('ready-0').delete());
+    for (const kind of ['ready', 'cleared']) {
+      for (let i = 49; i >= 0; i--) {
+        await assertSucceeds(state.ref.collection('validationChecks').doc(`${kind}-${i}`).delete());
+      }
+    }
+    await assertSucceeds(state.ref.delete());
+    await assertSucceeds(state.ref.set(manifest()));
+    await assertFails(sealVersion(state));
+  });
+
+  it('rejects missing, wrong-type and wrong-pin last results and forged receipts', async () => {
+    const state = await seedRecording();
+    const ref = await snapshot(state);
+    await assertFails(ref.collection('checks').doc('9').set({index: 9}));
+    for (let i = 0; i < 49; i++) {
+      await assertSucceeds(ref.collection('inputs').doc(`slot-${i}`).set(result(i)));
+      await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
+    }
+    await assertFails(ref.collection('checks').doc('49').set({index: 49}));
+    await assertFails(finish(state, ref));
+    await assertFails(ref.collection('inputs').doc('slot-49').set({
+      slotOrder: 49, value: {...result(49).value, exerciseId: 'wrong'},
+    }));
+    await assertFails(ref.collection('inputs').doc('slot-49').set({
+      slotOrder: 49, value: {...result(49).value, climbingType: 'freeClimbing'},
+    }));
+    await assertFails(testEnv.authenticatedContext(STRANGER).firestore()
+      .doc('workoutInstances/fifty-instance/validationSnapshots/generation/inputs/slot-49').set(result(49)));
+    await assertSucceeds(ref.collection('inputs').doc('slot-49').set(result(49)));
+    await assertSucceeds(ref.collection('checks').doc('49').set({index: 49}));
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      await ctx.firestore().doc('workoutInstances/fifty-instance').update({workoutTemplateVersion: 2});
+    });
+    await assertFails(finish(state, ref));
+  });
+
+  it('saves fifty inputs, forbids inline climbing at ten/fifty and seals only complete generations', async () => {
+    const state = await seedRecording();
+    const ref = await snapshot(state, 'draft');
+    for (const i of [9, 49]) {
+      await assertFails(ref.collection('inputs').doc(`slot-${i}`).set({
+        slotOrder: i, value: {climbingType: 'freeClimbing', freeRows: []},
+      }));
+    }
+    const draft = {
+      schemaVersion: 1, instanceId: 'fifty-instance', athleteId: ATHLETE,
+      rpe: 6, durationMinutes: 45, currentStep: 49, revision: 1, clientId: 'client',
+      updatedAt: new Date(), serverUpdatedAt: serverTimestamp(),
+      sourceRoute: '/athlete/workouts/fifty-instance', slotInputs: {},
+      inputSnapshotId: ref.id, snapshotSlotIds: state.data.slotIds,
+    };
+    const current = state.instance.collection('completionDrafts').doc('current');
+    await assertFails(current.set(draft));
+    for (let i = 0; i < 50; i++) {
+      await assertSucceeds(ref.collection('inputs').doc(`slot-${i}`).set({
+        slotOrder: i, value: {reps: `${i + 1}`, weight: '0'},
+      }));
+      await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
+    }
+    await assertSucceeds(current.set(draft));
+    await assertFails(current.update({revision: 2, serverUpdatedAt: serverTimestamp()}));
+    await assertFails(ref.collection('inputs').doc('slot-49').update({value: {reps: 'wrong'}}));
+  });
+
+  it('checks all fifty climbing draft children and freezes free-climb rows in their generation', async () => {
+    const data = manifest();
+    data.climbingSlotIds = data.slotIds;
+    data.blocks.forEach(b => { b.type = 'climbingCircuit'; b['rowIds'] = ['row']; });
+    data.blocks[49].type = 'freeClimbing';
+    const state = await seedRecording(data);
+    const ref = await snapshot(state, 'draft');
+    for (let i = 0; i < 49; i++) {
+      await assertSucceeds(ref.collection('inputs').doc(`slot-${i}`).set({
+        slotOrder: i, value: {
+          climbingType: 'climbingCircuit', notes: '', rpe: null,
+          rowIds: ['row'], circuitRows: [{rowId: 'row', completed: false, notes: '', rpe: null}],
+        },
+      }));
+      await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
+    }
+    await assertFails(ref.collection('inputs').doc('slot-49').set({
+      slotOrder: 49, value: {climbingType: 'climbingCircuit', notes: '', rowIds: ['row'],
+        circuitRows: [{rowId: 'row', completed: false}]},
+    }));
+    await assertFails(ref.collection('checks').doc('49').set({index: 49}));
+    const child = ref.collection('inputs').doc('slot-49');
+    await assertSucceeds(child.set({slotOrder: 49, value: {
+      climbingType: 'freeClimbing', notes: '', rpe: 6,
+      rowsStorageFormat: 'climbDocumentsV1', rowCount: 1,
+    }}));
+    await assertSucceeds(child.collection('climbs').doc('climb').set({
+      rowId: 'climb', gradingSystem: 'vScale', grade: 'V2', attempts: '',
+      sent: false, notes: '', order: 0,
+    }));
+    await assertSucceeds(ref.collection('checks').doc('49').set({index: 49}));
+    await assertFails(child.collection('climbs').doc('late-climb').set({
+      rowId: 'late-climb', gradingSystem: 'vScale', grade: 'V2', attempts: '',
+      sent: false, notes: '', order: 0,
+    }));
+    await assertSucceeds(state.instance.collection('completionDrafts').doc('current').set({
+      schemaVersion: 1, instanceId: 'fifty-instance', athleteId: ATHLETE,
+      rpe: 6, durationMinutes: 45, currentStep: 49, revision: 1, clientId: 'client',
+      updatedAt: new Date(), serverUpdatedAt: serverTimestamp(),
+      sourceRoute: '/athlete/workouts/fifty-instance', slotInputs: {},
+      inputSnapshotId: ref.id, snapshotSlotIds: data.slotIds,
+    }));
+  });
+});
+
 describe('climbing circuit and free climbing', () => {
   const rows = [
     { rowId: 'row-v', gradingSystem: 'vScale', grade: 'V2', climbs: 3,

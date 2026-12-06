@@ -324,7 +324,24 @@ Compatibility behavior:
   completeness, and each owner-scoped exercise-version pin. The checked
   `climbingSlotIds` manifest requires circuit/free actuals at completion;
   earlier versions retain their existing completion requirements.
-- Workout versions currently support up to nine blocks and nine exercise slots.
+- Workout versions support up to 50 blocks and 50 exercise slots. New manifests
+  retain `typedWorkoutBlocksV1` with `validationFormat: chainV1`: immutable,
+  ordered receipts verify every block/slot child, and publication checks the
+  final receipt. Draft replacement similarly proves all children were removed
+  before deleting its receipts and reusing the version number.
+  This avoids Firestore's 10 document-access calls per operation / 20 per batch;
+  it does not change existing climbing-row limits.
+- For pinned workouts larger than nine slots, completion and saved inputs use
+  immutable `validationSnapshots/{generation}` children and a receipt for each
+  pinned slot. The final transaction references the fully checked generation
+  (`validatedSnapshotV1` actuals / `inputSnapshotId` drafts), rejecting missing
+  required results, foreign pins, inline climbing in ordinary inputs, and
+  changed workout references. Free-climb rows remain separate documents.
+  Earlier published versions, drafts, and result formats remain readable.
+  Generations are retained for integrity; interrupted attempts never become
+  current. Larger workouts require more reads/writes, not larger rule batches.
+  Firestore's 1 MiB per-document limit still applies to individual inputs and
+  workout manifests.
 - Existing list-backed completion actuals remain readable. Athlete-owned
   migration maps unique exercises, and complete repeated-exercise result sets,
   to pinned slot IDs; ambiguous partial repeated-exercise results are rejected

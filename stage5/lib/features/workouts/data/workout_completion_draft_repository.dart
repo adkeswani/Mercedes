@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:stage5/features/workouts/data/workout_draft_local_store.dart';
+import 'package:stage5/features/workouts/data/workout_validation_snapshot.dart';
 import 'package:stage5/features/workouts/domain/climbing.dart';
 import 'package:stage5/features/workouts/domain/climbing_completion_input.dart';
 import 'package:stage5/features/workouts/domain/workout_completion_draft.dart';
@@ -133,6 +134,12 @@ class WorkoutCompletionDraftRepository {
         acknowledged.revision == data['revision'] &&
         acknowledged.clientId == data['clientId']) {
       return WorkoutCompletionDraft.fromMap(acknowledged.toMap());
+    }
+    final inputSnapshotId = data['inputSnapshotId'];
+    if (inputSnapshotId is String) {
+      final inputs = await WorkoutValidationSnapshot(_firestore)
+          .read(snapshot.reference.parent.parent!, inputSnapshotId);
+      return WorkoutCompletionDraft.fromMap({...data, 'slotInputs': inputs});
     }
     final ids = data['climbingSlotIds'];
     if (ids == null) return WorkoutCompletionDraft.fromMap(data);
@@ -374,6 +381,20 @@ class WorkoutCompletionDraftRepository {
     await _localStore.write(draft);
     _diagnose(operation, 'save-local-written', draft.instanceId, draft: draft);
     try {
+      final validationSnapshot =
+          await WorkoutValidationSnapshot(_firestore).prepare(
+        instanceId: draft.instanceId,
+        athleteId: draft.athleteId,
+        kind: 'draft',
+        inputs: {
+          for (final entry in draft.slotInputs.entries)
+            entry.key: entry.value.containsKey('climbingType')
+                ? encodeClimbingInput(entry.value)
+                : entry.value,
+        },
+        revision: draft.revision,
+        clientId: draft.clientId,
+      );
       var transactionAttempt = 0;
       final result = await _runDraftTransaction<WorkoutDraftSaveResult>((
         transaction,
@@ -410,6 +431,25 @@ class WorkoutCompletionDraftRepository {
             transactionAttempt: transactionAttempt,
             status: decision.result.status);
         if (!decision.shouldWrite) {
+          return decision.result;
+        }
+        if (validationSnapshot != null) {
+          final head = (await transaction.get(validationSnapshot)).data()!;
+          verifyWorkoutVersion(
+            instance: instanceSnapshot.data()!,
+            templateId: head['workoutTemplateId'] as String,
+            version: head['workoutTemplateVersion'] as int,
+          );
+          transaction.set(draftRef, {
+            ...draft.toMap(includeServerTimestamp: true),
+            'slotInputs': <String, dynamic>{},
+            'inputSnapshotId': validationSnapshot.id,
+            'snapshotSlotIds': draft.slotInputs.keys.toList(),
+            'climbingSlotIds': <String>[],
+            if (serverSnapshot.data()?['climbRowsStorageFormat'] ==
+                'climbDocumentsV1')
+              'climbRowsStorageFormat': 'climbDocumentsV1',
+          });
           return decision.result;
         }
         final climbing = {

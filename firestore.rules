@@ -754,7 +754,7 @@ service cloud.firestore {
              && data.sortOrder >= 0
              && data.slotIds is list
              && data.slotIds.size() >= 1
-             && data.slotIds.size() <= 9
+             && data.slotIds.size() <= 50
              && data.slotIds.toSet().size() == data.slotIds.size()
              && data.slotStartOrder is int
              && data.slotStartOrder >= 0
@@ -846,9 +846,9 @@ service cloud.firestore {
       let version = getAfter(
         /databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)
       ).data;
-      return !exists(
+      return (!exists(
                /databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)
-             )
+             ) || version.get('validationFormat', '') == 'chainV1')
              && version.storageFormat == 'typedWorkoutBlocksV1'
              && version.publishState == 'draft'
              && version.ownerId == request.auth.uid
@@ -881,10 +881,11 @@ service cloud.firestore {
     function hasValidTypedWorkoutVersion(data) {
       return data.blockCount is int
              && data.blockCount >= 0
-             && data.blockCount <= 9
+             && data.blockCount <= (data.get('validationFormat', '') == 'chainV1' ? 50 : 9)
              && data.slotCount is int
              && data.slotCount >= 0
-             && data.slotCount <= 9
+             && data.slotCount <= (data.get('validationFormat', '') == 'chainV1' ? 50 : 9)
+             && data.blockCount <= data.slotCount
              && data.blockIds is list
              && data.blockIds.size() == data.blockCount
              && data.blockIds.toSet().size() == data.blockIds.size()
@@ -917,7 +918,9 @@ service cloud.firestore {
     }
 
     function hasAllTypedBlockChildren(templateId, versionNumber, data) {
-      return hasTypedBlockChild(templateId, versionNumber, data, 0)
+      return data.get('validationFormat', '') == 'chainV1'
+             ? hasWorkoutValidationChain(templateId, versionNumber, data, 'ready')
+             : hasTypedBlockChild(templateId, versionNumber, data, 0)
              && hasTypedBlockChild(templateId, versionNumber, data, 1)
              && hasTypedBlockChild(templateId, versionNumber, data, 2)
              && hasTypedBlockChild(templateId, versionNumber, data, 3)
@@ -929,7 +932,9 @@ service cloud.firestore {
     }
 
     function hasAllTypedSlotChildren(templateId, versionNumber, data) {
-      return hasTypedSlotChild(templateId, versionNumber, data, 0)
+      return data.get('validationFormat', '') == 'chainV1'
+             ? hasWorkoutValidationChain(templateId, versionNumber, data, 'ready')
+             : hasTypedSlotChild(templateId, versionNumber, data, 0)
              && hasTypedSlotChild(templateId, versionNumber, data, 1)
              && hasTypedSlotChild(templateId, versionNumber, data, 2)
              && hasTypedSlotChild(templateId, versionNumber, data, 3)
@@ -955,7 +960,9 @@ service cloud.firestore {
     }
 
     function hasNoTypedBlockChildren(templateId, versionNumber, data) {
-      return hasNoTypedBlockChild(templateId, versionNumber, data, 0)
+      return data.get('validationFormat', '') == 'chainV1'
+             ? hasWorkoutValidationChain(templateId, versionNumber, data, 'cleared')
+             : hasNoTypedBlockChild(templateId, versionNumber, data, 0)
              && hasNoTypedBlockChild(templateId, versionNumber, data, 1)
              && hasNoTypedBlockChild(templateId, versionNumber, data, 2)
              && hasNoTypedBlockChild(templateId, versionNumber, data, 3)
@@ -967,7 +974,9 @@ service cloud.firestore {
     }
 
     function hasNoTypedSlotChildren(templateId, versionNumber, data) {
-      return hasNoTypedSlotChild(templateId, versionNumber, data, 0)
+      return data.get('validationFormat', '') == 'chainV1'
+             ? hasWorkoutValidationChain(templateId, versionNumber, data, 'cleared')
+             : hasNoTypedSlotChild(templateId, versionNumber, data, 0)
              && hasNoTypedSlotChild(templateId, versionNumber, data, 1)
              && hasNoTypedSlotChild(templateId, versionNumber, data, 2)
              && hasNoTypedSlotChild(templateId, versionNumber, data, 3)
@@ -996,7 +1005,8 @@ service cloud.firestore {
              && (block.sortOrder != version.blockCount - 1
                  || block.slotStartOrder + block.slotCount
                     == version.slotCount)
-             && blockSlotMatchesManifest(version, block, 0)
+             && (version.get('validationFormat', '') == 'chainV1'
+                 || (blockSlotMatchesManifest(version, block, 0)
              && (block.slotCount < 2 || blockSlotMatchesManifest(version, block, 1))
              && (block.slotCount < 3 || blockSlotMatchesManifest(version, block, 2))
              && (block.slotCount < 4 || blockSlotMatchesManifest(version, block, 3))
@@ -1004,7 +1014,37 @@ service cloud.firestore {
              && (block.slotCount < 6 || blockSlotMatchesManifest(version, block, 5))
              && (block.slotCount < 7 || blockSlotMatchesManifest(version, block, 6))
              && (block.slotCount < 8 || blockSlotMatchesManifest(version, block, 7))
-             && (block.slotCount < 9 || blockSlotMatchesManifest(version, block, 8));
+             && (block.slotCount < 9 || blockSlotMatchesManifest(version, block, 8))));
+    }
+
+    // Each immutable receipt proves one block and slot plus its predecessor.
+    // Publication reads only the final receipt, never fifty child documents.
+    function hasWorkoutValidationChain(templateId, versionNumber, version, kind) {
+      return version.slotCount == 0 || exists(
+        /databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)/validationChecks/$(kind + '-' + string(version.slotCount - 1))
+      );
+    }
+
+    function validWorkoutValidationCheck(templateId, versionNumber, check) {
+      let path = /databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber);
+      let version = get(path).data;
+      let index = check.index;
+      return version.ownerId == request.auth.uid
+             && version.validationFormat == 'chainV1'
+             && check.keys().hasOnly(['index', 'kind'])
+             && index is int && index >= 0 && index < version.slotCount
+             && check.kind in ['ready', 'cleared']
+             && (index == 0 || exists(
+                  /$(path)/validationChecks/$(check.kind + '-' + string(index - 1))))
+             && (check.kind == 'ready'
+                 ? (version.publishState == 'draft'
+                    && exists(/$(path)/exerciseSlots/$(version.slotIds[index]))
+                    && (index >= version.blockCount
+                        || exists(/$(path)/workoutBlocks/$(version.blockIds[index]))))
+                 : (version.publishState == 'deleting'
+                    && !exists(/$(path)/exerciseSlots/$(version.slotIds[index]))
+                    && (index >= version.blockCount
+                        || !exists(/$(path)/workoutBlocks/$(version.blockIds[index])))));
     }
 
     function canReadWorkoutVersionChild(templateId, versionNumber) {
@@ -1310,7 +1350,7 @@ service cloud.firestore {
                  'slotInputs', 'revision', 'clientId', 'updatedAt',
                  'serverUpdatedAt', 'sourceRoute', 'climbingSlotIds',
                  'climbRowsStorageFormat', 'workoutTemplateId',
-                 'workoutTemplateVersion'
+                 'workoutTemplateVersion', 'inputSnapshotId', 'snapshotSlotIds'
                ])
              && data.schemaVersion == 1
              && data.instanceId == instanceId
@@ -1332,9 +1372,16 @@ service cloud.firestore {
              && data.currentStep is int
              && data.currentStep >= 0
              && data.slotInputs is map
-             && data.slotInputs.size() <= 9
-             && validClimbingDraftInputs(data.slotInputs)
-             && validClimbingDraftManifest(instanceId, instance, data)
+             && (data.get('inputSnapshotId', '') != ''
+                 ? (data.inputSnapshotId is string
+                    && data.slotInputs.size() == 0
+                    && data.get('climbingSlotIds', []).size() == 0
+                    && hasSealedSnapshot(instanceId, data.inputSnapshotId, 'draft', data.snapshotSlotIds)
+                    && snapshotHeader(instanceId, data.inputSnapshotId).revision == data.revision
+                    && snapshotHeader(instanceId, data.inputSnapshotId).clientId == data.clientId)
+                 : (data.slotInputs.size() <= 9
+                    && validClimbingDraftInputs(data.slotInputs)
+                    && validClimbingDraftManifest(instanceId, instance, data)))
              && data.revision is int
              && data.revision >= 1
              && data.clientId is string
@@ -1609,7 +1656,7 @@ service cloud.firestore {
              && changed.hasOnly([
                   'status', 'completedAt', 'rpe', 'durationMinutes',
                   'loadPoints', 'loadStrategyId', 'athleteNotes',
-                  'actualsStorageFormat', 'actualSlotIds',
+                  'actualsStorageFormat', 'actualSlotIds', 'actualSnapshotId',
                   'actualsBySlot', 'actuals', 'updatedAt'
                 ]);
     }
@@ -1618,7 +1665,9 @@ service cloud.firestore {
       let path = /databases/$(database)/documents/workoutTemplates/$(resource.data.workoutTemplateId)/workoutTemplateVersions/$(resource.data.workoutTemplateVersion);
       // Mandatory immutable slot children enforce this manifest for both new
       // types. Legacy versions predate them and retain their completion rules.
-      return !exists(path)
+      return data.get('actualsStorageFormat', '') == 'validatedSnapshotV1'
+             ? hasSealedSnapshot(instanceId, data.actualSnapshotId, 'completion', data.actualSlotIds)
+             : !exists(path)
              || (hasRequiredActivityResults(get(path).data, data)
                 && (!('climbingSlotIds' in get(path).data)
                     || get(path).data.climbingSlotIds.size() == 0
@@ -1745,7 +1794,10 @@ service cloud.firestore {
     }
 
     function hasCompleteDeclaredSlotResults(instanceId, data) {
-      return data.actualsStorageFormat == 'slotResultsSubcollection'
+      return data.actualsStorageFormat == 'validatedSnapshotV1'
+             ? (data.updatedAt == request.time
+                && hasSealedSnapshot(instanceId, data.actualSnapshotId, 'completion', data.actualSlotIds))
+             : data.actualsStorageFormat == 'slotResultsSubcollection'
              && data.actualSlotIds is list
              && data.actualSlotIds.size() <= 9
              && data.actualSlotIds.toSet().size()
@@ -1792,7 +1844,7 @@ service cloud.firestore {
                      || resource.data.actualSlotIds.size() == 0))
              || (!('actuals' in request.resource.data)
                  && request.resource.data.actualsStorageFormat
-                    == 'slotResultsSubcollection'
+                    in ['slotResultsSubcollection', 'validatedSnapshotV1']
                  && ((resource.data.actuals is list
                       && resource.data.actuals.size() == 0)
                      || (request.resource.data.actualSlotIds is list
@@ -1801,6 +1853,100 @@ service cloud.firestore {
                               instanceId,
                               request.resource.data
                             ))));
+    }
+
+    function snapshotHeader(instanceId, snapshotId) {
+      return get(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)).data;
+    }
+
+    function validSnapshotHeader(instanceId, data) {
+      let instance = workoutInstanceData(instanceId);
+      let version = workoutVersionData(instance);
+      return instance.athleteId == request.auth.uid
+             && instance.status in ['scheduled', 'completed']
+             && data.keys().hasOnly([
+                  'kind', 'athleteId', 'workoutTemplateId', 'workoutTemplateVersion',
+                  'slotCount', 'slotIds', 'revision', 'clientId', 'completionToken'
+                ])
+             && data.kind in ['draft', 'completion']
+             && (data.kind != 'draft' || (instance.status == 'scheduled'
+                 && data.revision is int && data.revision >= 1
+                 && data.clientId is string && data.clientId.size() > 0
+                 && data.clientId.size() <= 128))
+             && data.athleteId == request.auth.uid
+             && data.workoutTemplateId == instance.workoutTemplateId
+             && data.workoutTemplateVersion == instance.workoutTemplateVersion
+             && version.storageFormat == 'typedWorkoutBlocksV1'
+             && version.publishState == 'published'
+             && data.slotCount == version.slotCount
+             && data.slotCount > 9 && data.slotCount <= 50
+             && data.slotIds is list && data.slotIds.size() <= 50
+             && data.slotIds.toSet().size() == data.slotIds.size()
+             && data.slotIds.hasOnly(version.slotIds);
+    }
+
+    function validSnapshotInput(instanceId, snapshotId, slotId, data) {
+      let head = snapshotHeader(instanceId, snapshotId);
+      let version = workoutVersionData(workoutInstanceData(instanceId));
+      let slot = version.slots[data.slotOrder];
+      let block = version.blocks[slot.blockSortOrder];
+      let value = data.value;
+      return head.athleteId == request.auth.uid
+             && head.workoutTemplateId == workoutInstanceData(instanceId).workoutTemplateId
+             && head.workoutTemplateVersion == workoutInstanceData(instanceId).workoutTemplateVersion
+             && data.keys().hasOnly(['slotOrder', 'value'])
+             && data.slotOrder is int && data.slotOrder >= 0 && data.slotOrder < head.slotCount
+             && slot.slotId == slotId && head.slotIds.hasAny([slotId])
+             && value is map
+             && (head.kind == 'draft'
+                 ? ((block.type == 'freeClimbing'
+                     && value.keys().hasOnly(['climbingType', 'notes', 'rpe', 'rowsStorageFormat', 'rowCount'])
+                     && value.climbingType == 'freeClimbing' && value.notes is string
+                     && validClimbingNote(value) && validClimbingRpe(value)
+                     && value.rowsStorageFormat == 'climbDocumentsV1'
+                     && value.rowCount is int && value.rowCount >= 0)
+                    || (block.type != 'freeClimbing'
+                        && !value.keys().hasAny(['rowsStorageFormat', 'rowCount'])
+                        && validClimbingResultForBlock(block, value, true, false, slot.prescription)))
+                 : ((block.type == 'freeClimbing'
+                     && value.get('rowsStorageFormat', '') == 'climbDocumentsV1'
+                     && value.completionToken == head.completionToken
+                     && value == get(/databases/$(database)/documents/workoutInstances/$(instanceId)/slotResults/$(slotId)).data)
+                    || (hasValidSlotResult(value)
+                        && value.slotOrder == data.slotOrder
+                        && value.exerciseId == slot.exerciseId
+                        && validClimbingResultForBlock(block, value, false, false, slot.prescription))));
+    }
+
+    function validSnapshotCheck(instanceId, snapshotId, data) {
+      let path = /databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId);
+      let head = get(path).data;
+      let version = workoutVersionData(workoutInstanceData(instanceId));
+      let slot = version.slots[data.index];
+      let block = version.blocks[slot.blockSortOrder];
+      return head.athleteId == request.auth.uid
+             && head.workoutTemplateId == workoutInstanceData(instanceId).workoutTemplateId
+             && head.workoutTemplateVersion == workoutInstanceData(instanceId).workoutTemplateVersion
+             && data.keys().hasOnly(['index'])
+             && data.index is int && data.index >= 0 && data.index < head.slotCount
+             && (data.index == 0 || exists(/$(path)/checks/$(string(data.index - 1))))
+             && (head.slotIds.hasAny([slot.slotId])
+                 ? exists(/$(path)/inputs/$(slot.slotId))
+                 : (head.kind == 'draft'
+                    || (!(block.type in ['climbingCircuit', 'freeClimbing'])
+                        && !(block.type in ['standardExercise', 'circuit'] && slot.prescription.mode == 'reps'))));
+    }
+
+    function hasSealedSnapshot(instanceId, snapshotId, kind, ids) {
+      let path = /databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId);
+      let head = get(path).data;
+      return head.athleteId == request.auth.uid && head.kind == kind
+             && head.workoutTemplateId == workoutInstanceData(instanceId).workoutTemplateId
+             && head.workoutTemplateVersion == workoutInstanceData(instanceId).workoutTemplateVersion
+             && ids == head.slotIds
+             && (kind != 'completion' || !('freeClimbingSeal' in workoutInstanceData(instanceId))
+                 || head.completionToken == workoutInstanceData(instanceId).freeClimbingSeal.completionToken)
+             && exists(/$(path)/checks/$(string(head.slotCount - 1)));
     }
 
     // ── Users ──
@@ -2203,11 +2349,26 @@ service cloud.firestore {
                       && resource.data.blocksCleared == true
                       && 'slotsCleared' in resource.data
                       && resource.data.slotsCleared == true
+                      && (resource.data.get('validationFormat', '') != 'chainV1'
+                          || (!exists(/databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)/validationChecks/ready-0)
+                              && !exists(/databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)/validationChecks/cleared-0)))
                       && templateVersion(
                            get(
                              /databases/$(database)/documents/workoutTemplates/$(templateId)
                            ).data
                          ) + 1 == resource.data.versionNumber;
+
+        match /validationChecks/{checkId} {
+          allow read: if canReadWorkoutVersionChild(templateId, versionNumber);
+          allow create: if isSignedIn()
+                        && checkId == request.resource.data.kind + '-' + string(request.resource.data.index)
+                        && validWorkoutValidationCheck(templateId, versionNumber, request.resource.data);
+          allow update: if false;
+          allow delete: if canDeleteDraftWorkoutVersionChild(templateId, versionNumber)
+                        && get(/databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)).data.get('blocksCleared', false)
+                        && get(/databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)).data.get('slotsCleared', false)
+                        && !exists(/databases/$(database)/documents/workoutTemplates/$(templateId)/workoutTemplateVersions/$(versionNumber)/validationChecks/$(resource.data.kind + '-' + string(resource.data.index + 1)));
+        }
 
         match /workoutBlocks/{blockId} {
           allow read: if canReadWorkoutVersionChild(
@@ -2701,7 +2862,7 @@ service cloud.firestore {
                           || !('actualsBySlot' in request.resource.data))
                       && (!request.resource.data.diff(resource.data)
                             .affectedKeys().hasAny([
-                              'actualSlotIds', 'actualsStorageFormat'
+                              'actualSlotIds', 'actualsStorageFormat', 'actualSnapshotId'
                             ])
                           || hasCompleteDeclaredSlotResults(
                                instanceId,
@@ -2721,6 +2882,41 @@ service cloud.firestore {
                       && resource.data.status == 'scheduled'
                       && isCurrentOrFutureWorkout(resource.data)
                       && canDeleteWorkout(resource.data);
+
+      match /validationSnapshots/{snapshotId} {
+        allow read: if isSignedIn() && canReadWorkout(workoutInstanceData(instanceId))
+                    && (resource.data.kind != 'draft' || resource.data.athleteId == request.auth.uid);
+        allow create: if isSignedIn() && validSnapshotHeader(instanceId, request.resource.data);
+        allow update, delete: if false;
+        match /checks/{index} {
+          allow read: if isSignedIn() && snapshotHeader(instanceId, snapshotId).athleteId == request.auth.uid;
+          allow create: if isSignedIn() && index == string(request.resource.data.index)
+                        && validSnapshotCheck(instanceId, snapshotId, request.resource.data);
+          allow update, delete: if false;
+        }
+        match /inputs/{slotId} {
+          allow read: if isSignedIn() && canReadWorkout(workoutInstanceData(instanceId))
+                      && (snapshotHeader(instanceId, snapshotId).kind != 'draft'
+                          || snapshotHeader(instanceId, snapshotId).athleteId == request.auth.uid);
+          allow create: if isSignedIn()
+                        && validSnapshotInput(instanceId, snapshotId, slotId, request.resource.data);
+          allow update, delete: if false;
+          match /climbs/{rowId} {
+            allow read: if isSignedIn() && snapshotHeader(instanceId, snapshotId).athleteId == request.auth.uid;
+            allow create: if isSignedIn()
+                          && snapshotHeader(instanceId, snapshotId).athleteId == request.auth.uid
+                          && snapshotHeader(instanceId, snapshotId).kind == 'draft'
+                          && get(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId)).data.value.rowsStorageFormat == 'climbDocumentsV1'
+                          && get(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId)).data.value.climbingType == 'freeClimbing'
+                          && !exists(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/checks/$(string(get(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId)).data.slotOrder)))
+                          && request.resource.data.order is int && request.resource.data.order >= 0
+                          && request.resource.data.order < get(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId)).data.value.rowCount
+                          && request.resource.data.keys().hasOnly(['rowId', 'gradingSystem', 'grade', 'attempts', 'sent', 'notes', 'order'])
+                          && validFreeClimbingDraftRow(request.resource.data, rowId, request.resource.data.keys(), climbingGradePatterns());
+            allow update, delete: if false;
+          }
+        }
+      }
 
       match /completionDrafts/{draftId} {
         allow read: if draftId == 'current'

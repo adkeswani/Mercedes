@@ -175,7 +175,7 @@ class WorkoutCompletionDraft {
     if (!sourceRoute.startsWith('/athlete/workouts/')) {
       throw const FormatException('Workout draft source route is invalid');
     }
-    if (slotInputs.length > 9) {
+    if (slotInputs.length > 50) {
       throw const FormatException('Workout draft has too many exercise slots');
     }
     for (final entry in slotInputs.entries) {

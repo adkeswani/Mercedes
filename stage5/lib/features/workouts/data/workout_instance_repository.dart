@@ -8,6 +8,7 @@ import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/relationships/data/trainer_client_relationship_repository.dart';
 import 'package:stage5/features/workouts/data/workout_local_day.dart';
 import 'package:stage5/features/workouts/data/workout_template_repository.dart';
+import 'package:stage5/features/workouts/data/workout_validation_snapshot.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 import 'package:stage5/features/workouts/domain/workout_template.dart';
 
@@ -1608,7 +1609,23 @@ class WorkoutInstanceRepository {
     final data = doc.data()!;
     final declaredSlotIds = data['actualSlotIds'];
     final Map<String, ExerciseActual> actualsBySlot;
-    if (data['actualsStorageFormat'] == 'slotResultsSubcollection' &&
+    if (data['actualsStorageFormat'] == 'validatedSnapshotV1') {
+      final inputs = await WorkoutValidationSnapshot(_firestore)
+          .read(doc.reference, data['actualSnapshotId'] as String);
+      actualsBySlot = {};
+      for (final entry in inputs.entries) {
+        if ((entry.value as Map)['rowsStorageFormat'] == 'climbDocumentsV1') {
+          actualsBySlot[entry.key] = await _readSlotActual(
+            await doc.reference.collection('slotResults').doc(entry.key).get(),
+            summaryOnly: summaryOnly,
+          );
+        } else {
+          actualsBySlot[entry.key] = _actualFromMap(
+              Map<String, dynamic>.from(entry.value as Map),
+              slotId: entry.key);
+        }
+      }
+    } else if (data['actualsStorageFormat'] == 'slotResultsSubcollection' &&
         declaredSlotIds is List &&
         declaredSlotIds.isNotEmpty) {
       final slotIds = declaredSlotIds.whereType<String>().toList();
@@ -1903,6 +1920,25 @@ class WorkoutInstanceRepository {
     int? expectedWorkoutTemplateVersion,
   }) async {
     final instanceRef = _collection.doc(instanceId);
+    final snapshotInputs = Map<String, dynamic>.from(actualsBySlot);
+    for (final entry in actualsBySlot.entries) {
+      if ((entry.value as Map)['climbingType'] == 'freeClimbing') {
+        final sealed =
+            (await instanceRef.collection('slotResults').doc(entry.key).get())
+                .data();
+        if (sealed == null || sealed['completionToken'] != completionToken) {
+          throw StateError('Saved progress changed; retry workout completion');
+        }
+        snapshotInputs[entry.key] = sealed;
+      }
+    }
+    final validationSnapshot = await WorkoutValidationSnapshot(_firestore)
+        .prepare(
+            instanceId: instanceId,
+            athleteId: athleteId,
+            kind: 'completion',
+            inputs: snapshotInputs,
+            completionToken: completionToken);
     final storedResults = await instanceRef.collection('slotResults').get();
     final storedSlotIds = storedResults.docs.map((doc) => doc.id).toSet();
     await _firestore.runTransaction((transaction) async {
@@ -1925,6 +1961,25 @@ class WorkoutInstanceRepository {
       final draftRef =
           instanceRef.collection('completionDrafts').doc('current');
       final draftSnapshot = await transaction.get(draftRef);
+      if (validationSnapshot != null) {
+        final head = (await transaction.get(validationSnapshot)).data()!;
+        verifyWorkoutVersion(
+          instance: data,
+          templateId: head['workoutTemplateId'] as String,
+          version: head['workoutTemplateVersion'] as int,
+        );
+        if (draftSnapshot.exists) transaction.delete(draftRef);
+        transaction.update(instanceRef, {
+          ...parentFields,
+          'actualsStorageFormat': 'validatedSnapshotV1',
+          'actualSnapshotId': validationSnapshot.id,
+          'actualSlotIds': actualsBySlot.keys.toList(),
+          'actualsBySlot': FieldValue.delete(),
+          'actuals': FieldValue.delete(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        return;
+      }
       final sealed = <String, Map<String, dynamic>>{};
       for (final entry in actualsBySlot.entries) {
         if ((entry.value as Map)['climbingType'] == 'freeClimbing') {
@@ -1993,6 +2048,9 @@ class WorkoutInstanceRepository {
     final data = doc.data()!;
     if (data['athleteId'] != athleteId) {
       throw StateError('User $athleteId does not own instance $instanceId');
+    }
+    if (data['actualsStorageFormat'] == 'validatedSnapshotV1') {
+      return 0;
     }
     final actualSlotIds = data['actualSlotIds'];
     final hasDeclaredSlotResults =

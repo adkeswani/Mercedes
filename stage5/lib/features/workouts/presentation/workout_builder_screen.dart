@@ -235,7 +235,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     if (slotCount >= maxExercisePrescriptionsPerWorkoutVersion) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('A workout supports up to 9 exercises')),
+          const SnackBar(content: Text('A workout supports up to 50 exercises')),
         );
       }
       return;

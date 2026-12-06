@@ -2,8 +2,8 @@ import 'package:stage5/core/enums.dart';
 import 'package:stage5/features/workouts/domain/climbing.dart';
 import 'package:stage5/features/workouts/domain/climbing_video.dart';
 
-const maxWorkoutBlocksPerVersion = 9;
-const maxExerciseSlotsPerWorkoutVersion = 9;
+const maxWorkoutBlocksPerVersion = 50;
+const maxExerciseSlotsPerWorkoutVersion = 50;
 
 enum WorkoutBlockType {
   standardExercise,
