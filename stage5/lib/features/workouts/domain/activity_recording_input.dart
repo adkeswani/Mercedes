@@ -142,8 +142,10 @@ ExerciseActual activityActualFromInput(
 
 Map<String, dynamic> initialActivityInput(
     WorkoutBlock block, ExerciseSlot slot, ExerciseActual? actual) {
+  final prescribedSets =
+      (slot.sets ?? 1) * (block is CircuitBlock ? block.rounds : 1);
   if (recordsRepsAndWeight(block, slot)) {
-    if (actual == null) validateSetRowCount(slot.sets ?? 1);
+    if (actual == null) validateSetRowCount(prescribedSets);
     if (actual?.setResults != null) {
       validateSetRowCount(actual!.setResults!.length);
     }
@@ -157,7 +159,7 @@ Map<String, dynamic> initialActivityInput(
                 {'reps': '${set.reps}', 'weight': '${set.weight}'}
             ]
           : [
-              for (var i = 0; i < (slot.sets ?? 1); i++)
+              for (var i = 0; i < prescribedSets; i++)
                 {
                   'reps': slot.reps?.toString() ?? '',
                   'weight': slot.weight?.toString() ?? ''

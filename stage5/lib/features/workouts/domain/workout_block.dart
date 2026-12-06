@@ -10,7 +10,8 @@ void validateSetRowCount(int count) {
   if (count > maxSetsPerExercise) {
     throw const FormatException(
         'An exercise supports at most 50 sets. Ask the trainer to reduce the '
-        'prescription to 50 or fewer sets, or correct the saved set rows.');
+        'prescription to 50 or fewer total sets (including circuit rounds), '
+        'or correct the saved set rows.');
   }
 }
 

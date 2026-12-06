@@ -94,6 +94,76 @@ void main() {
     await version.update({'slots': slots});
   }
 
+  Future<void> changeToCircuit(int sets, int rounds) async {
+    await changePrescribedSets(sets);
+    final version = firestore
+        .collection('workoutTemplates')
+        .doc('workout-2')
+        .collection('workoutTemplateVersions')
+        .doc('1');
+    final blocks = (await version.get()).data()!['blocks'] as List;
+    (blocks.first as Map).addAll(<String, dynamic>{
+      'type': 'circuit',
+      'rounds': rounds,
+      'restBetweenRoundsSeconds': 0,
+    });
+    await version.update({'blocks': blocks});
+  }
+
+  testWidgets('circuit seeds nine sets with round headings and restores edits',
+      (tester) async {
+    await changeToCircuit(3, 3);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    for (var round = 1; round <= 3; round++) {
+      expect(find.text('Round $round'), findsOneWidget);
+    }
+    for (var i = 0; i < 9; i++) {
+      final reps = find.byKey(ValueKey('set-reps-slot-pushup-$i'));
+      final weight = find.byKey(ValueKey('set-weight-slot-pushup-$i'));
+      expect(tester.widget<TextField>(reps).controller!.text, '10');
+      expect(tester.widget<TextField>(weight).controller!.text, '0');
+    }
+    final last = find.byKey(const ValueKey('set-reps-slot-pushup-8'));
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    await tester.enterText(last, '7');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(localStore.value!.slotInputs['slot-pushup']!['setInputs'],
+        hasLength(9));
+    await tester.ensureVisible(find.byTooltip('Remove set 9'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove set 9'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Round 1'), findsNothing);
+    expect(localStore.value!.slotInputs['slot-pushup']!['setInputs'],
+        hasLength(8));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('set-reps-slot-pushup-7')), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-reps-slot-pushup-8')), findsNothing);
+    expect(find.text('Round 1'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('oversized circuit total shows an actionable error',
+      (tester) async {
+    await changeToCircuit(3, 17);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('including circuit rounds'), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-reps-slot-pushup-0')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('fifty set rows disable add until a row is removed',
       (tester) async {
     await changePrescribedSets(50);

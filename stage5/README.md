@@ -148,6 +148,12 @@ Implemented in this slice:
   fails partway through, only unsaved rows remain for retry. Browser coverage
   creates three entries, verifies their stored versions, and edits one through
   the normal editor.
+- Workout recording prefills one row per prescribed set. Rep-based circuits
+  multiply sets by rounds: three rounds of three sets start with nine rows
+  per exercise, separated by round headings. Saved entries are restored as-is;
+  headings are shown only when the rows match the prescribed layout. Athletes
+  can still add/remove sets. The 50-set limit includes all circuit rounds;
+  larger prescriptions show an actionable error rather than truncating rows.
 - The **Instruction Library** holds reusable guidance and videos. Workout
   exercises/activities carry prescriptions and can attach those instructions;
   climbing circuits and free climbing expose **Attach instructions (optional)**.

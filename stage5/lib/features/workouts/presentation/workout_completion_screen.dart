@@ -1002,9 +1002,11 @@ String _workoutError(Object error, {required String fallback}) {
   } else if (error is FormatException &&
       error.message ==
           'An exercise supports at most 50 sets. Ask the trainer to reduce the '
-              'prescription to 50 or fewer sets, or correct the saved set rows.') {
+              'prescription to 50 or fewer total sets (including circuit rounds), '
+              'or correct the saved set rows.') {
     fallback = 'An exercise can have up to 50 sets. Ask the trainer to reduce '
-        'the number of sets, or correct your recorded sets.';
+        'the total number of sets (including circuit rounds), '
+        'or correct your recorded sets.';
   } else if (error is ArgumentError &&
       error.message ==
           'Verify the legacy aggregate and confirm the recorded sets.') {
@@ -1488,6 +1490,13 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
         ],
       );
     }
+    final block = widget.block;
+    final setsPerRound = widget.slot.sets ?? 1;
+    // Saved or edited row counts need not match the prescribed round layout.
+    final showRounds = block is CircuitBlock &&
+        block.rounds > 1 &&
+        !_legacyDraft &&
+        _setControllers.length == setsPerRound * block.rounds;
     return Column(children: [
       if (_legacyDraft)
         const Text('Individual sets were not recorded in this saved progress. '
@@ -1500,7 +1509,16 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
           },
           child: const Text('Confirm these recorded sets'),
         ),
-      for (var i = 0; i < _setControllers.length; i++)
+      for (var i = 0; i < _setControllers.length; i++) ...[
+        if (showRounds && i % setsPerRound == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Round ${i ~/ setsPerRound + 1}',
+                  style: Theme.of(context).textTheme.titleSmall),
+            ),
+          ),
         Padding(
           key: ObjectKey(_setControllers[i].$1),
           padding: const EdgeInsets.only(bottom: 8),
@@ -1545,6 +1563,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
             ),
           ]),
         ),
+      ],
       TextButton.icon(
         onPressed: _setControllers.length >= maxSetsPerExercise
             ? null

@@ -145,10 +145,11 @@ void main() {
         blockId: 'c',
         sortOrder: 0,
         slots: [activity],
-        rounds: 2,
+        rounds: 3,
         restBetweenRoundsSeconds: 0);
     final input = initialActivityInput(block, activity, null);
-    expect(input['setInputs'], hasLength(3));
+    expect(input['setInputs'], hasLength(9));
+    expect(input['setInputs'], everyElement({'reps': '8', 'weight': '50'}));
     input['setInputs'] = [
       {'reps': '8', 'weight': '50'},
       {'reps': '6', 'weight': '55'},
@@ -193,6 +194,34 @@ void main() {
                 reps: 8)
             .validate(),
         throwsArgumentError);
+  });
+
+  test('circuit defaults one set per round and bounds the expanded total', () {
+    final activity = slot(reps: 8, weight: 0);
+    CircuitBlock circuit(int rounds) => CircuitBlock(
+        blockId: 'c',
+        sortOrder: 0,
+        slots: [activity],
+        rounds: rounds,
+        restBetweenRoundsSeconds: 0);
+    expect(initialActivityInput(circuit(3), activity, null)['setInputs'],
+        hasLength(3));
+    expect(initialActivityInput(circuit(50), activity, null)['setInputs'],
+        hasLength(50));
+    for (final rounds in [51, 1000000000]) {
+      expect(() => initialActivityInput(circuit(rounds), activity, null),
+          throwsFormatException);
+    }
+    final threeSets = activity.copyWith(sets: 3);
+    expect(() => initialActivityInput(circuit(17), threeSets, null),
+        throwsFormatException);
+    final actual = ExerciseActual(
+        exerciseId: activity.exerciseId,
+        mode: activity.mode,
+        setResults: [const ExerciseSetActual(reps: 6, weight: 5)]);
+    expect(initialActivityInput(circuit(3), threeSets, actual)['setInputs'], [
+      {'reps': '6', 'weight': '5'}
+    ]);
   });
 
   test('legacy aggregates are retained, never expanded into fabricated sets',
