@@ -443,7 +443,8 @@ void main() {
     expect((await serverDraft.get()).exists, isTrue);
     expect((await serverDraft.collection('climbingInputs').get()).docs,
         hasLength(2));
-    await tester.ensureVisible(count);
+    await tester.scrollUntilVisible(count, -250,
+        scrollable: find.byType(Scrollable).first);
     await tester.enterText(count, '2');
     await tester.pump();
     await complete(tester);
@@ -952,7 +953,9 @@ class _MemoryStore implements WorkoutDraftLocalStore {
   }
 
   @override
-  Future<void> delete(String instanceId) async {
+  Future<void> delete(String instanceId, {int? throughEpoch}) async {
+    if (throughEpoch != null &&
+        (_drafts[instanceId]?.draftEpoch ?? 0) > throughEpoch) return;
     _drafts.remove(instanceId);
     if (draft?.instanceId == instanceId) draft = null;
   }

@@ -59,8 +59,8 @@ void main() {
     await tester.tap(trainerMode);
     mountedAppRouter(tester).go('/trainer/exercises');
     await wait('Quick add control',
-        () => find.text('Quick add').evaluate().isNotEmpty);
-    await tap(find.text('Quick add'));
+        () => find.byTooltip('Quick add').evaluate().isNotEmpty);
+    await tap(find.byTooltip('Quick add'));
     await tap(find.text('Create instructions'));
     expect(find.text('Required'), findsNWidgets(4));
     await tap(find.text('Add another instruction'));
@@ -126,7 +126,7 @@ void main() {
     await tester.enterText(nameField, '${first.name} edited');
     await tap(find.text('Save'));
     await wait('editor returned to library',
-        () => find.text('Quick add').evaluate().isNotEmpty);
+        () => find.byTooltip('Quick add').evaluate().isNotEmpty);
     final edited = await waits.runStep(
       'verify updated instruction version',
       () => repository.getById(first.id),
@@ -139,7 +139,7 @@ void main() {
     await waits.captureAfterAssertions('Quick add screenshots', () async {
       await tester.pumpAndSettle();
       await binding.takeScreenshot('$identity-quick-add-created-instructions');
-      await tap(find.text('Quick add'));
+      await tap(find.byTooltip('Quick add'));
       await tap(find.text('Add another instruction'));
       await fillRows();
       await tester.ensureVisible(find.byType(TextFormField).first);

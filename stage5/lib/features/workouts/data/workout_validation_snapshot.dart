@@ -17,6 +17,7 @@ class WorkoutValidationSnapshot {
     int? revision,
     String? clientId,
     String? completionToken,
+    bool forceSnapshot = false,
   }) async {
     final instanceRef =
         firestore.collection('workoutInstances').doc(instanceId);
@@ -40,7 +41,10 @@ class WorkoutValidationSnapshot {
             .doc('${instance['workoutTemplateVersion']}')
             .get())
         .data();
-    if (version == null || (version['slotCount'] as int? ?? 0) <= 9) {
+    if (version == null ||
+        ((version['slotCount'] as int? ?? 0) <= 9 &&
+            (!forceSnapshot ||
+                version['storageFormat'] != 'typedWorkoutBlocksV1'))) {
       return null;
     }
     if (version['storageFormat'] != 'typedWorkoutBlocksV1' ||

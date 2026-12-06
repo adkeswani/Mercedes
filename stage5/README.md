@@ -148,6 +148,12 @@ Implemented in this slice:
   fails partway through, only unsaved rows remain for retry. Browser coverage
   creates three entries, verifies their stored versions, and edits one through
   the normal editor.
+- Quick add is an icon button beside the bottom-right **+** button in the
+  Instruction Library.
+- Athletes can **Discard progress** from workout recording after confirmation.
+  This clears saved results and notes on the device and account, returns to
+  the previous screen, and leaves the workout scheduled. A newer save from
+  another editor must be reviewed before it can be discarded.
 - Workout recording prefills one row per prescribed set. Rep-based circuits
   multiply sets by rounds: three rounds of three sets start with nine rows
   per exercise, separated by round headings. Saved entries are restored as-is;

@@ -32,8 +32,13 @@ class ExerciseListScreen extends ConsumerWidget {
     return WorkspacePageScaffold(
       appBar: AppBar(
         title: const Text('Instruction Library'),
-        actions: [
-          TextButton.icon(
+      ),
+      floatingActionButton: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton(
+            heroTag: 'quick-add-instructions',
+            tooltip: 'Quick add',
             onPressed: userId == null
                 ? null
                 : () async {
@@ -49,8 +54,14 @@ class ExerciseListScreen extends ConsumerWidget {
                       );
                     }
                   },
-            icon: const Icon(Icons.playlist_add),
-            label: const Text('Quick add'),
+            child: const Icon(Icons.playlist_add),
+          ),
+          const SizedBox(width: 12),
+          FloatingActionButton(
+            heroTag: 'new-instructions',
+            onPressed: () => context.push('/exercises/new'),
+            tooltip: 'New instructions',
+            child: const Icon(Icons.add),
           ),
         ],
       ),
@@ -150,11 +161,6 @@ class ExerciseListScreen extends ConsumerWidget {
             onRetry: () => ref.invalidate(exerciseTemplatesProvider),
           );
         },
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => context.push('/exercises/new'),
-        tooltip: 'New instructions',
-        child: const Icon(Icons.add),
       ),
     );
   }

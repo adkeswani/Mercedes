@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stage5/features/workouts/data/workout_completion_draft_repository.dart';
 import 'package:stage5/features/workouts/data/workout_draft_local_store_contract.dart';
+import 'package:stage5/features/workouts/data/workout_draft_local_store_map.dart';
 import 'package:stage5/features/workouts/domain/workout_completion_draft.dart';
 
 void main() {
@@ -88,6 +89,200 @@ void main() {
         },
     });
   }
+
+  test('discard clears both drafts but leaves the workout scheduled', () async {
+    await repository.save(draft());
+    await repository.discard(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        expectedRevision: 1,
+        expectedEpoch: 0);
+    expect(localStore.value, isNull);
+    final instance = firestore.collection('workoutInstances').doc('instance-1');
+    expect((await instance.get()).data()!['status'], 'scheduled');
+    expect(
+        (await instance.collection('completionDrafts').doc('current').get())
+            .exists,
+        isFalse);
+    expect(
+        (await repository.load(
+                instanceId: 'instance-1',
+                athleteId: 'athlete-1',
+                currentClientId: 'client-a'))
+            .draft,
+        isNull);
+  });
+
+  test('discard rejects another owner and terminal workouts', () async {
+    await repository.save(draft());
+    await expectLater(
+        repository.discard(
+            instanceId: 'instance-1',
+            athleteId: 'other',
+            expectedRevision: 1,
+            expectedEpoch: 0),
+        throwsStateError);
+    expect(localStore.value, isNotNull);
+    await firestore
+        .collection('workoutInstances')
+        .doc('instance-1')
+        .update({'status': 'completed'});
+    await expectLater(
+        repository.discard(
+            instanceId: 'instance-1',
+            athleteId: 'athlete-1',
+            expectedRevision: 1,
+            expectedEpoch: 0),
+        throwsStateError);
+    expect(localStore.value, isNotNull);
+  });
+
+  test('discard preserves newer progress from another editor', () async {
+    await repository.save(draft(revision: 3, clientId: 'other'));
+    localStore.value = draft(revision: 1);
+    await expectLater(
+        repository.discard(
+            instanceId: 'instance-1',
+            athleteId: 'athlete-1',
+            expectedRevision: 1,
+            expectedEpoch: 0),
+        throwsStateError);
+    expect(localStore.value!.revision, 1);
+    expect(
+        (await firestore
+                .collection('workoutInstances')
+                .doc('instance-1')
+                .collection('completionDrafts')
+                .doc('current')
+                .get())
+            .data()!['revision'],
+        3);
+  });
+
+  test('discard fences stale autosaves and allows a newly opened editor',
+      () async {
+    await repository.save(draft());
+    await repository.discard(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        expectedRevision: 1,
+        expectedEpoch: 0);
+    await expectLater(repository.save(draft(revision: 99, clientId: 'stale')),
+        throwsStateError);
+    final restored = await repository.load(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        currentClientId: 'fresh');
+    expect(restored.draft, isNull);
+    expect(restored.draftEpoch, 1);
+    expect(localStore.value, isNull);
+    await repository.save(draft(clientId: 'fresh').copyWith(draftEpoch: 1));
+    expect(
+        (await repository.load(
+                instanceId: 'instance-1',
+                athleteId: 'athlete-1',
+                currentClientId: 'fresh'))
+            .draft!
+            .draftEpoch,
+        1);
+  });
+
+  test('stale autosaves cannot overwrite or clear fresh device-only progress',
+      () async {
+    final storage = <String, String>{};
+    final device = MapWorkoutDraftLocalStore(storage);
+    final shared = WorkoutCompletionDraftRepository(
+        firestore: firestore, localStore: device);
+    await shared.save(draft());
+    await shared.discard(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        expectedRevision: 1,
+        expectedEpoch: 0);
+    final fresh = draft(clientId: 'fresh', rpe: 9)
+        .copyWith(draftEpoch: 1, athleteNotes: 'Unsynced fresh results');
+    await device.write(fresh);
+    await expectLater(
+        shared.save(draft(revision: 99, clientId: 'old')), throwsStateError);
+    expect((await device.read('instance-1'))!.athleteNotes, fresh.athleteNotes);
+    await device.delete('instance-1', throughEpoch: 0);
+    expect((await device.read('instance-1'))!.draftEpoch, 1);
+    final recovered = await shared.load(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        currentClientId: 'fresh');
+    expect(recovered.draft!.athleteNotes, fresh.athleteNotes);
+  });
+
+  test('discarded climbing inputs restart in a fresh snapshot', () async {
+    final old = await climbingDraft(revision: 8);
+    await repository.save(old);
+    final header = firestore
+        .collection('workoutInstances')
+        .doc('instance-1')
+        .collection('completionDrafts')
+        .doc('current');
+    expect((await header.collection('climbingInputs').get()).docs, isNotEmpty);
+    await repository.discard(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        expectedRevision: 8,
+        expectedEpoch: 0);
+    final fresh = old.copyWith(revision: 1, draftEpoch: 1);
+    await repository.save(fresh);
+    expect((await header.get()).data()!['inputSnapshotId'], isNotNull);
+    final restored = await repository.load(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        currentClientId: 'client-a');
+    expect(restored.draft!.revision, 1);
+    expect(restored.draft!.slotInputs,
+        WorkoutCompletionDraft.fromMap(fresh.toMap()).slotInputs);
+  });
+
+  test('discarded free-climb rows cannot contaminate restarted progress',
+      () async {
+    final base = await climbingDraft(revision: 8);
+    final version = firestore
+        .collection('workoutTemplates')
+        .doc('workout')
+        .collection('workoutTemplateVersions')
+        .doc('1');
+    final blocks = (await version.get()).data()!['blocks'] as List;
+    blocks[0] = <String, dynamic>{'type': 'freeClimbing'};
+    await version.update({'blocks': blocks});
+    final input = <String, dynamic>{
+      'climbingType': 'freeClimbing',
+      'notes': '',
+      'rpe': null,
+      'freeRows': [
+        for (var i = 0; i < 2; i++)
+          {
+            'rowId': 'climb-$i',
+            'gradingSystem': 'vScale',
+            'grade': 'V2',
+            'attempts': '1',
+            'sent': false,
+            'notes': ''
+          }
+      ],
+    };
+    await repository.save(base.copyWith(slotInputs: {'slot-0': input}));
+    await repository.discard(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        expectedRevision: 8,
+        expectedEpoch: 0);
+    final freshInput = {...input, 'freeRows': <Map<String, dynamic>>[]};
+    await repository.save(base.copyWith(
+        revision: 1, draftEpoch: 1, slotInputs: {'slot-0': freshInput}));
+    localStore.value = null;
+    final restored = await repository.load(
+        instanceId: 'instance-1',
+        athleteId: 'athlete-1',
+        currentClientId: 'client-a');
+    expect(restored.draft!.slotInputs['slot-0']!['freeRows'], isEmpty);
+  });
 
   test('rejects stale editor saves and preserves the device draft', () async {
     final pinned = draft().copyWith(
@@ -758,8 +953,10 @@ class _FakeLocalStore implements WorkoutDraftLocalStore {
   WorkoutCompletionDraft? value;
 
   @override
-  Future<void> delete(String instanceId) async {
-    value = null;
+  Future<void> delete(String instanceId, {int? throughEpoch}) async {
+    if (throughEpoch == null || (value?.draftEpoch ?? 0) <= throughEpoch) {
+      value = null;
+    }
   }
 
   @override

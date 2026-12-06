@@ -8,8 +8,41 @@ import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/exercises/data/exercise_template_repository.dart';
 import 'package:stage5/features/exercises/presentation/exercise_providers.dart';
 import 'package:stage5/features/exercises/presentation/exercise_quick_add_dialog.dart';
+import 'package:stage5/features/exercises/presentation/exercise_list_screen.dart';
+import 'package:stage5/features/library/presentation/library_providers.dart';
 
 void main() {
+  testWidgets('Quick add icon sits beside new instructions and opens the form',
+      (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        authStateProvider.overrideWith((ref) => Stream.value(_User('trainer'))),
+        exerciseTemplatesProvider.overrideWith((ref) => Stream.value([])),
+        libraryFoldersProvider.overrideWith((ref, type) => Stream.value([])),
+      ],
+      child: const MaterialApp(home: ExerciseListScreen()),
+    ));
+    await tester.pumpAndSettle();
+    final quickAdd = find.byTooltip('Quick add');
+    final create = find.byTooltip('New instructions');
+    expect(find.text('Quick add'), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNWidgets(2));
+    expect(tester.getCenter(quickAdd).dy, tester.getCenter(create).dy);
+    expect(
+        tester.getCenter(quickAdd).dx, lessThan(tester.getCenter(create).dx));
+    expect(
+        tester
+            .widgetList<FloatingActionButton>(find.byType(FloatingActionButton))
+            .map((button) => button.heroTag)
+            .toSet(),
+        hasLength(2));
+    await tester.tap(quickAdd);
+    await tester.pumpAndSettle();
+    expect(find.byType(ExerciseQuickAddDialog), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+  });
+
   Future<void> open(
     WidgetTester tester,
     ExerciseTemplateRepository repository, {

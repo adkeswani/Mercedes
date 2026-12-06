@@ -20,6 +20,7 @@ class WorkoutCompletionDraft {
     this.serverUpdatedAt,
     this.workoutTemplateId,
     this.workoutTemplateVersion,
+    this.draftEpoch = 0,
   });
 
   final String instanceId;
@@ -36,6 +37,7 @@ class WorkoutCompletionDraft {
   final String sourceRoute;
   final String? workoutTemplateId;
   final int? workoutTemplateVersion;
+  final int draftEpoch;
 
   WorkoutCompletionDraft copyWith({
     int? rpe,
@@ -49,6 +51,7 @@ class WorkoutCompletionDraft {
     DateTime? serverUpdatedAt,
     String? workoutTemplateId,
     int? workoutTemplateVersion,
+    int? draftEpoch,
   }) {
     return WorkoutCompletionDraft(
       instanceId: instanceId,
@@ -67,6 +70,7 @@ class WorkoutCompletionDraft {
       workoutTemplateId: workoutTemplateId ?? this.workoutTemplateId,
       workoutTemplateVersion:
           workoutTemplateVersion ?? this.workoutTemplateVersion,
+      draftEpoch: draftEpoch ?? this.draftEpoch,
     );
   }
 
@@ -86,6 +90,7 @@ class WorkoutCompletionDraft {
               : encodeActivityInput(entry.value),
       },
       'revision': revision,
+      if (draftEpoch != 0) 'draftEpoch': draftEpoch,
       'clientId': clientId,
       'updatedAt': Timestamp.fromDate(updatedAt.toUtc()),
       'serverUpdatedAt': includeServerTimestamp
@@ -135,6 +140,8 @@ class WorkoutCompletionDraft {
       currentStep: _requiredInt(data, 'currentStep'),
       slotInputs: slotInputs,
       revision: _requiredInt(data, 'revision'),
+      draftEpoch:
+          data.containsKey('draftEpoch') ? _requiredInt(data, 'draftEpoch') : 0,
       clientId: _requiredString(data, 'clientId'),
       updatedAt: _requiredDate(data, 'updatedAt'),
       serverUpdatedAt: _optionalDate(data['serverUpdatedAt']),
@@ -170,7 +177,7 @@ class WorkoutCompletionDraft {
     if (athleteNotes != null && athleteNotes!.length > 4000) {
       throw const FormatException('Workout draft notes are too long');
     }
-    if (currentStep < 0 || revision < 1) {
+    if (currentStep < 0 || revision < 1 || draftEpoch < 0) {
       throw const FormatException('Workout draft revision is invalid');
     }
     if (!sourceRoute.startsWith('/athlete/workouts/')) {
@@ -249,12 +256,14 @@ class WorkoutDraftRestoreResult {
     this.draft,
     this.message,
     this.deviceOnly = false,
+    this.draftEpoch = 0,
   });
 
   final WorkoutDraftRestoreKind kind;
   final WorkoutCompletionDraft? draft;
   final String? message;
   final bool deviceOnly;
+  final int draftEpoch;
 }
 
 WorkoutDraftRestoreResult reconcileWorkoutDrafts({

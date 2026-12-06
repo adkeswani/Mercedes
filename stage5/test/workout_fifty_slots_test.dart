@@ -19,7 +19,11 @@ class _LocalStore implements WorkoutDraftLocalStore {
   @override
   Future<void> write(WorkoutCompletionDraft draft) async => value = draft;
   @override
-  Future<void> delete(String instanceId) async => value = null;
+  Future<void> delete(String instanceId, {int? throughEpoch}) async {
+    if (throughEpoch == null || (value?.draftEpoch ?? 0) <= throughEpoch) {
+      value = null;
+    }
+  }
 }
 
 void main() {

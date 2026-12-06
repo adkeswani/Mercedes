@@ -59,7 +59,9 @@ class _WorkoutCompletionScreenState
   _WorkoutLoadState _loadState = _WorkoutLoadState.loading;
   _DraftSaveState _saveState = _DraftSaveState.saved;
   Timer? _saveDebounce;
+  final _pendingSaves = <Future<void>>{};
   int _revision = 0;
+  int _draftEpoch = 0;
   bool _restoring = true;
   String? _recoveryMessage;
   String? _loadMessage;
@@ -100,6 +102,7 @@ class _WorkoutCompletionScreenState
     _rpe = 5;
     _durationMinutes = 45;
     _revision = 0;
+    _draftEpoch = 0;
     _draftRepository = null;
     _draftClientId = null;
     _isLoading = false;
@@ -216,6 +219,7 @@ class _WorkoutCompletionScreenState
         _draftRepository = draftRepository;
         _draftClientId = currentClientId;
         final draft = restore?.draft;
+        _draftEpoch = draft?.draftEpoch ?? restore?.draftEpoch ?? 0;
         _actuals.addAll(instance.actualsBySlot);
         _restoreClimbingInputs(draft);
         if (draft != null) {
@@ -287,6 +291,16 @@ class _WorkoutCompletionScreenState
   }
 
   Future<void> _saveDraft() async {
+    final save = _performSaveDraft();
+    _pendingSaves.add(save);
+    try {
+      await save;
+    } finally {
+      _pendingSaves.remove(save);
+    }
+  }
+
+  Future<void> _performSaveDraft() async {
     final generation = _loadGeneration;
     final instance = _instance;
     final athleteId = ref.read(authStateProvider).value?.uid;
@@ -317,6 +331,7 @@ class _WorkoutCompletionScreenState
             ? null
             : _notesController.text.trim(),
         revision: revision,
+        draftEpoch: _draftEpoch,
         clientId: clientId,
         updatedAt: DateTime.now().toUtc(),
         sourceRoute: route,
@@ -394,6 +409,75 @@ class _WorkoutCompletionScreenState
 
   void _onActualChanged(ExerciseActual actual) {
     _actuals[actual.slotId] = actual;
+  }
+
+  Future<void> _discardProgress() async {
+    final instance = _instance;
+    final repository = _draftRepository;
+    final generation = _loadGeneration;
+    if (_isLoading || instance == null || repository == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard workout progress?'),
+        content:
+            const Text('Clear all recorded results and notes for this workout? '
+                'The workout will stay scheduled so you can start again.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || generation != _loadGeneration) return;
+    _saveDebounce?.cancel();
+    setState(() => _isLoading = true);
+    try {
+      await Future.wait(_pendingSaves.toList());
+      if (!mounted || generation != _loadGeneration) return;
+      final athleteId = ref.read(authStateProvider).valueOrNull?.uid;
+      if (athleteId != instance.athleteId) {
+        throw StateError('A signed-in athlete is required');
+      }
+      await repository.discard(
+        instanceId: instance.id,
+        athleteId: instance.athleteId,
+        expectedRevision: _revision,
+        expectedEpoch: _draftEpoch,
+      );
+      if (!mounted ||
+          generation != _loadGeneration ||
+          ref.read(authStateProvider).valueOrNull?.uid != athleteId) return;
+      ref.invalidate(workoutHasSavedDraftProvider(instance.id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Workout progress discarded.')),
+      );
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/athlete/today');
+      }
+    } catch (error) {
+      if (mounted && generation == _loadGeneration) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(userFacingError(error,
+                  fallback: 'Could not discard progress. '
+                      'Reopen the workout to check for newer progress, '
+                      'then try again.'))),
+        );
+      }
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   Future<void> _complete() async {
@@ -499,7 +583,7 @@ class _WorkoutCompletionScreenState
       body: LayoutBuilder(builder: (context, constraints) {
         final showExerciseNumbers =
             constraints.maxWidth < 600 && _isAthlete && instance.isScheduled;
-        return ListView(
+        final list = ListView(
           key: WorkoutCompletionScreen.listKey,
           controller: _scrollController,
           padding: const EdgeInsets.all(16),
@@ -670,6 +754,12 @@ class _WorkoutCompletionScreenState
                     : const Icon(Icons.check_circle),
                 label: const Text('Mark as Completed'),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _isLoading ? null : _discardProgress,
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Discard progress'),
+              ),
             ] else if (instance.isCompleted) ...[
               // Read-only view for owner
               Text(
@@ -731,6 +821,7 @@ class _WorkoutCompletionScreenState
             ],
           ],
         );
+        return AbsorbPointer(absorbing: _isLoading, child: list);
       }),
     );
   }

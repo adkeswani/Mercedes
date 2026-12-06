@@ -440,6 +440,34 @@ describe('fifty exercise slots', () => {
     await assertFails(ref.collection('inputs').doc('slot-49').update({value: {reps: 'wrong'}}));
   });
 
+  it('restarts a discarded small climbing workout using a sealed fresh snapshot', async () => {
+    const data = manifest(1);
+    data.blocks[0].type = 'freeClimbing';
+    const state = await seedRecording(data);
+    const ref = state.instance.collection('validationSnapshots').doc('fresh');
+    const head = {
+      kind: 'draft', athleteId: ATHLETE, workoutTemplateId: 'fifty',
+      workoutTemplateVersion: 1, slotCount: 1, slotIds: data.slotIds,
+      revision: 1, clientId: 'fresh-client',
+    };
+    await assertFails(ref.set(head));
+    await assertSucceeds(state.instance.update({draftEpoch: 1}));
+    await assertSucceeds(ref.set(head));
+    await assertSucceeds(ref.collection('inputs').doc('slot-0').set({
+      slotOrder: 0,
+      value: {climbingType: 'freeClimbing', notes: '', rpe: null,
+        rowsStorageFormat: 'climbDocumentsV1', rowCount: 0},
+    }));
+    await assertSucceeds(ref.collection('checks').doc('0').set({index: 0}));
+    await assertSucceeds(state.instance.collection('completionDrafts').doc('current').set({
+      schemaVersion: 1, instanceId: 'fifty-instance', athleteId: ATHLETE,
+      rpe: 5, durationMinutes: 45, currentStep: 0, revision: 1, draftEpoch: 1,
+      clientId: 'fresh-client', updatedAt: new Date(),
+      serverUpdatedAt: serverTimestamp(), sourceRoute: '/athlete/workouts/fifty-instance',
+      slotInputs: {}, inputSnapshotId: ref.id, snapshotSlotIds: data.slotIds,
+    }));
+  });
+
   it('cannot legacy-complete fifty slots with the required reps result only at index 49', async () => {
     const data = manifest();
     for (let i = 0; i < 49; i++) data.slots[i].prescription = {mode: 'time', durationSeconds: 30} as any;
@@ -4437,6 +4465,31 @@ describe('workoutInstances', () => {
   }
 
   describe('completion drafts', () => {
+    it('discards atomically, fences stale saves, and permits fresh progress', async () => {
+      await seedInstance();
+      const db = testEnv.authenticatedContext(ATHLETE).firestore();
+      const instance = db.collection('workoutInstances').doc(INSTANCE_ID);
+      const draft = instance.collection('completionDrafts').doc('current');
+      await assertSucceeds(draft.set(validCompletionDraft()));
+      await assertFails(instance.update({ draftEpoch: 1 }));
+      for (const uid of [OWNER, STRANGER]) {
+        const other = testEnv.authenticatedContext(uid).firestore();
+        await assertFails(other.collection('workoutInstances').doc(INSTANCE_ID)
+          .update({ draftEpoch: 1 }));
+      }
+      const discard = db.batch();
+      discard.delete(draft);
+      discard.update(instance, { draftEpoch: 1 });
+      await assertSucceeds(discard.commit());
+      expect((await instance.get()).data()!.status).toBe('scheduled');
+      await assertFails(draft.set(validCompletionDraft({ revision: 99 })));
+      await assertSucceeds(draft.set(validCompletionDraft({ draftEpoch: 1 })));
+      await assertFails(draft.update({
+        draftEpoch: 0, revision: 100, serverUpdatedAt: serverTimestamp(),
+      }));
+      await assertFails(instance.update({ draftEpoch: 0 }));
+    });
+
     it('validates and retains the optional source workout version pin', async () => {
       await seedInstance();
       const db = testEnv.authenticatedContext(ATHLETE).firestore();

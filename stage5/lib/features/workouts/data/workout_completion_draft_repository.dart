@@ -106,9 +106,11 @@ class WorkoutCompletionDraftRepository {
     required String athleteId,
   }) async* {
     final local = await _localStore.read(instanceId);
+    final epoch =
+        (await _instance(instanceId).get()).data()?['draftEpoch'] as int? ?? 0;
     if (local != null) {
       _verifyIdentity(local, instanceId, athleteId);
-      yield true;
+      yield local.draftEpoch == epoch;
     }
     await for (final snapshot in _draft(instanceId).snapshots()) {
       final data = snapshot.data();
@@ -119,7 +121,7 @@ class WorkoutCompletionDraftRepository {
           athleteId,
         );
       }
-      yield data != null || local != null;
+      yield data != null || (local != null && local.draftEpoch == epoch);
     }
   }
 
@@ -258,11 +260,9 @@ class WorkoutCompletionDraftRepository {
       }
     } on FormatException {
       invalidLocal = true;
-      await _localStore.delete(instanceId);
       local = null;
     } on StateError {
       invalidLocal = true;
-      await _localStore.delete(instanceId);
       local = null;
     }
     _diagnose(operation, 'load-local-read', instanceId,
@@ -286,6 +286,17 @@ class WorkoutCompletionDraftRepository {
     }
 
     WorkoutCompletionDraft? server;
+    final epoch = instanceData['draftEpoch'] as int? ?? 0;
+    if (invalidLocal) {
+      await _localStore.delete(instanceId, throughEpoch: epoch);
+    }
+    if (local != null && local.draftEpoch != epoch) {
+      await clearLocal(
+          instanceId: instanceId,
+          athleteId: athleteId,
+          throughEpoch: local.draftEpoch);
+      local = null;
+    }
     try {
       server = await _runDraftTransaction((transaction) async {
         final snapshot = await transaction.get(_draft(instanceId));
@@ -307,6 +318,10 @@ class WorkoutCompletionDraftRepository {
     }
     _diagnose(operation, 'load-server-read', instanceId,
         draft: local, server: server, currentClientId: currentClientId);
+    if (server == null && local == null && !invalidLocal) {
+      return WorkoutDraftRestoreResult(
+          kind: WorkoutDraftRestoreKind.none, draftEpoch: epoch);
+    }
 
     final result = reconcileWorkoutDrafts(
       local: local,
@@ -330,6 +345,7 @@ class WorkoutCompletionDraftRepository {
     if (invalidLocal) {
       return WorkoutDraftRestoreResult(
         kind: WorkoutDraftRestoreKind.invalidLocal,
+        draftEpoch: epoch,
         draft: selected,
         message: selected == null
             ? 'Saved progress on this device could not be read and was removed. Please enter your results again.'
@@ -395,6 +411,7 @@ class WorkoutCompletionDraftRepository {
         },
         revision: draft.revision,
         clientId: draft.clientId,
+        forceSnapshot: draft.draftEpoch > 0,
       );
       var transactionAttempt = 0;
       final result = await _runDraftTransaction<WorkoutDraftSaveResult>((
@@ -411,6 +428,11 @@ class WorkoutCompletionDraftRepository {
           draft.instanceId,
           draft.athleteId,
         );
+        if (draft.draftEpoch !=
+            (instanceSnapshot.data()!['draftEpoch'] as int? ?? 0)) {
+          throw StateError(
+              'Workout progress was discarded. Reopen the workout.');
+        }
         verifyWorkoutVersion(
           instance: instanceSnapshot.data()!,
           templateId: draft.workoutTemplateId,
@@ -593,12 +615,53 @@ class WorkoutCompletionDraftRepository {
   Future<void> clearLocal({
     required String instanceId,
     required String athleteId,
+    int? throughEpoch,
   }) async {
     final local = await _localStore.read(instanceId);
     if (local != null) {
       _verifyIdentity(local, instanceId, athleteId);
     }
-    await _localStore.delete(instanceId);
+    await _localStore.delete(instanceId, throughEpoch: throughEpoch);
+  }
+
+  Future<void> discard({
+    required String instanceId,
+    required String athleteId,
+    required int expectedRevision,
+    required int expectedEpoch,
+  }) async {
+    final local = await _localStore.read(instanceId);
+    if (local != null) {
+      _verifyIdentity(local, instanceId, athleteId);
+      if (local.revision > expectedRevision) {
+        throw StateError('Newer workout progress must be reviewed first');
+      }
+    }
+    await _runDraftTransaction<void>((transaction) async {
+      final instance = await transaction.get(_instance(instanceId));
+      _verifyInstance(instance, instanceId, athleteId);
+      final epoch = instance.data()!['draftEpoch'] as int? ?? 0;
+      if (epoch != expectedEpoch) {
+        throw StateError(
+            'Workout progress was already discarded. Reopen the workout.');
+      }
+      final snapshot = await transaction.get(_draft(instanceId));
+      final data = snapshot.data();
+      if (data != null) {
+        _verifyIdentity(
+            WorkoutCompletionDraft.fromMap(data), instanceId, athleteId);
+        if ((data['revision'] as int) > expectedRevision) {
+          throw StateError('Newer workout progress must be reviewed first');
+        }
+        transaction.delete(snapshot.reference);
+      }
+      transaction.update(instance.reference, {'draftEpoch': epoch + 1});
+    });
+    await clearLocal(
+        instanceId: instanceId,
+        athleteId: athleteId,
+        throughEpoch: expectedEpoch);
+    _acknowledgedDrafts.remove(instanceId);
   }
 
   Future<void> clearLocalAfterCompletion({

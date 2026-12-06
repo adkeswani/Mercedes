@@ -1401,11 +1401,14 @@ service cloud.firestore {
                  'slotInputs', 'revision', 'clientId', 'updatedAt',
                  'serverUpdatedAt', 'sourceRoute', 'climbingSlotIds',
                  'climbRowsStorageFormat', 'workoutTemplateId',
-                 'workoutTemplateVersion', 'inputSnapshotId', 'snapshotSlotIds'
+                 'workoutTemplateVersion', 'inputSnapshotId', 'snapshotSlotIds',
+                 'draftEpoch'
                ])
              && data.schemaVersion == 1
              && data.instanceId == instanceId
              && data.athleteId == request.auth.uid
+             && data.get('draftEpoch', 0) is int
+             && data.get('draftEpoch', 0) == instance.get('draftEpoch', 0)
              && ((!data.keys().hasAny(['workoutTemplateId', 'workoutTemplateVersion']))
                  || (data.workoutTemplateId == instance.workoutTemplateId
                      && data.workoutTemplateVersion is int
@@ -1933,7 +1936,9 @@ service cloud.firestore {
              && version.storageFormat == 'typedWorkoutBlocksV1'
              && version.publishState == 'published'
              && data.slotCount == version.slotCount
-             && data.slotCount > 9 && data.slotCount <= 50
+             && data.slotCount >= 1 && data.slotCount <= 50
+             && (data.slotCount > 9
+                 || (data.kind == 'draft' && instance.get('draftEpoch', 0) > 0))
              && data.slotIds is list && data.slotIds.size() <= 50
              && data.slotIds.toSet().size() == data.slotIds.size()
              && data.slotIds.hasOnly(version.slotIds);
@@ -2901,6 +2906,17 @@ service cloud.firestore {
     //   data (rpe, duration, notes, actuals, load), which is athlete-only.
 
     match /workoutInstances/{instanceId} {
+      allow update: if isSignedIn()
+                       && resource.data.athleteId == request.auth.uid
+                       && resource.data.status == 'scheduled'
+                       && request.resource.data.diff(resource.data)
+                            .affectedKeys().hasOnly(['draftEpoch'])
+                       && request.resource.data.draftEpoch is int
+                       && request.resource.data.draftEpoch
+                            == resource.data.get('draftEpoch', 0) + 1
+                       && !existsAfter(
+                            /databases/$(database)/documents/workoutInstances/$(instanceId)/completionDrafts/current
+                          );
       allow read: if isSignedIn()
                     && canReadWorkout(resource.data);
       allow create: if isSignedIn()

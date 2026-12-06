@@ -5,5 +5,5 @@ abstract interface class WorkoutDraftLocalStore {
 
   Future<void> write(WorkoutCompletionDraft draft);
 
-  Future<void> delete(String instanceId);
+  Future<void> delete(String instanceId, {int? throughEpoch});
 }

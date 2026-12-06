@@ -81,6 +81,82 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
+  testWidgets(
+      'discard confirms and waits for autosave before clearing progress',
+      (tester) async {
+    container.dispose();
+    final gate = Completer<void>();
+    container = ProviderContainer(overrides: [
+      authStateProvider
+          .overrideWith((ref) => Stream.value(_FakeUser('athlete-1'))),
+      workoutInstanceRepositoryProvider
+          .overrideWithValue(WorkoutInstanceRepository(firestore: firestore)),
+      workoutTemplateRepositoryProvider
+          .overrideWithValue(WorkoutTemplateRepository(firestore: firestore)),
+      workoutDraftLocalStoreProvider.overrideWithValue(localStore),
+      workoutCompletionDraftRepositoryProvider.overrideWithValue(
+          _DelayedFirstSaveRepository(
+              firestore: firestore, localStore: localStore, gate: gate)),
+      workoutDraftClientIdProvider.overrideWithValue('test-tab'),
+    ]);
+    await container.read(authStateProvider.future);
+    final router = GoRouter(
+      initialLocation: '/athlete/workouts/instance-1',
+      routes: [
+        GoRoute(
+            path: '/athlete/today',
+            builder: (_, __) => const Scaffold(body: Text('Athlete Today'))),
+        GoRoute(
+            path: '/athlete/workouts/:instanceId',
+            builder: (_, state) => WorkoutCompletionScreen(
+                instanceId: state.pathParameters['instanceId']!)),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+        container: container, child: MaterialApp.router(routerConfig: router)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Progress to discard');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Discard progress'), 300,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard progress'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(localStore.value!.athleteNotes, 'Progress to discard');
+    await tester.tap(find.text('Discard progress'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard'));
+    await tester.pump();
+    expect(localStore.value, isNotNull);
+    expect(find.text('Athlete Today'), findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Athlete Today'), findsOneWidget);
+    expect(localStore.value, isNull);
+    final instance = firestore.collection('workoutInstances').doc('instance-1');
+    expect((await instance.get()).data()!['status'], 'scheduled');
+    expect(
+        (await instance.collection('completionDrafts').doc('current').get())
+            .exists,
+        isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    expect(localStore.value, isNull);
+    router.go('/athlete/workouts/instance-1');
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+    await tester.enterText(find.byType(TextField), 'Fresh workout progress');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(localStore.value!.draftEpoch, 1);
+    expect(localStore.value!.athleteNotes, 'Fresh workout progress');
+    expect(find.text('Saved'), findsOneWidget);
+  });
+
   Future<void> changePrescribedSets(int sets) async {
     await _seedWorkoutWithExercises(firestore);
     final version = firestore
@@ -1617,8 +1693,10 @@ class _MemoryDraftStore implements WorkoutDraftLocalStore {
   WorkoutCompletionDraft? value;
 
   @override
-  Future<void> delete(String instanceId) async {
-    value = null;
+  Future<void> delete(String instanceId, {int? throughEpoch}) async {
+    if (throughEpoch == null || (value?.draftEpoch ?? 0) <= throughEpoch) {
+      value = null;
+    }
   }
 
   @override
