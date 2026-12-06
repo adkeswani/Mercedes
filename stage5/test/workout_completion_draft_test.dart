@@ -44,6 +44,33 @@ void main() {
     expect(restored.revision, 1);
   });
 
+  test(
+      'restores every raw set, including blank and invalid edits, locally and remotely',
+      () {
+    final inputs = {
+      'slot-1': {
+        'setInputs': [
+          {'reps': '8', 'weight': '50'},
+          {'reps': '', 'weight': '6:|% lb'},
+        ]
+      }
+    };
+    final original = draft().copyWith(slotInputs: inputs);
+    original.validate();
+    for (final encoded in [original.toMap(), original.toLocalMap()]) {
+      expect(WorkoutCompletionDraft.fromMap(encoded).slotInputs, inputs);
+    }
+    expect(
+        () => draft().copyWith(slotInputs: {
+              'slot-1': {
+                'setInputs': [
+                  {'reps': '8', 'weight': 50}
+                ]
+              }
+            }).validate(),
+        throwsFormatException);
+  });
+
   test('persists a source workout pin in server and device drafts', () {
     final original = draft().copyWith(
       workoutTemplateId: 'workout',

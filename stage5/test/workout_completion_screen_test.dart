@@ -158,7 +158,7 @@ void main() {
     expect(find.text('Review & complete'), findsNothing);
     expect(find.byKey(const ValueKey('exercise-separator-slot-pushup')),
         findsOneWidget);
-    final sets = find.widgetWithText(TextField, 'Sets');
+    final sets = find.byKey(const ValueKey('set-reps-slot-pushup-0'));
     await tester.ensureVisible(sets);
     await tester.enterText(sets, '7');
     for (final slot in [
@@ -191,14 +191,17 @@ void main() {
     await _seedWorkoutWithExercises(firestore);
     await pumpScreen(tester, id: 'instance-2');
     await tester.pumpAndSettle();
-    final reps = find.widgetWithText(TextField, 'Reps');
-    final weight = find.widgetWithText(TextField, 'Weight (lb)');
+    final reps = find.widgetWithText(TextField, 'Reps').first;
+    final weight = find.widgetWithText(TextField, 'Weight (lb)').first;
     await tester.enterText(reps, '8-');
     await tester.enterText(weight, '');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(localStore.value!.slotInputs['slot-pushup']!['reps'], '8-');
-    expect(localStore.value!.slotInputs['slot-pushup']!['weight'], '');
+    expect(localStore.value!.slotInputs['slot-pushup']!['setInputs'][0]['reps'],
+        '8-');
+    expect(
+        localStore.value!.slotInputs['slot-pushup']!['setInputs'][0]['weight'],
+        '');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await pumpScreen(tester, id: 'instance-2');
@@ -229,8 +232,8 @@ void main() {
     await _seedWorkoutWithExercises(firestore);
     await pumpScreen(tester, id: 'instance-2');
     await tester.pumpAndSettle();
-    final reps = find.widgetWithText(TextField, 'Reps');
-    final weight = find.widgetWithText(TextField, 'Weight (lb)');
+    final reps = find.widgetWithText(TextField, 'Reps').first;
+    final weight = find.widgetWithText(TextField, 'Weight (lb)').first;
     await tester.enterText(reps, '8');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -244,8 +247,9 @@ void main() {
               ...saved.slotInputs,
               'slot-pushup': {
                 ...saved.slotInputs['slot-pushup']!,
-                'reps': '12',
-                'weight': '50',
+                'setInputs': [
+                  {'reps': '12', 'weight': '50'},
+                ],
               },
             },
           }),
@@ -258,7 +262,46 @@ void main() {
     await tester.enterText(weight, '60');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(localStore.value!.slotInputs['slot-pushup']!['reps'], '12');
+    expect(localStore.value!.slotInputs['slot-pushup']!['setInputs'][0]['reps'],
+        '12');
+  });
+
+  testWidgets(
+      'legacy aggregate drafts need explicit confirmation, even after reload',
+      (tester) async {
+    await _seedWorkoutWithExercises(firestore);
+    localStore.value = WorkoutCompletionDraft(
+      instanceId: 'instance-2',
+      athleteId: 'athlete-1',
+      rpe: 6,
+      durationMinutes: 45,
+      revision: 1,
+      clientId: 'legacy-device',
+      updatedAt: DateTime.utc(2026, 10, 4),
+      sourceRoute: '/athlete/workouts/instance-2',
+      slotInputs: const {
+        'slot-pushup': {'sets': '3', 'reps': '8', 'weight': '50'}
+      },
+    );
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Reps'), findsOneWidget);
+    expect(find.textContaining('Legacy aggregate draft'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(
+        localStore.value!.slotInputs['slot-pushup']!['legacyAggregate'], true);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Legacy aggregate draft'), findsOneWidget);
+    final confirm = find.text('Confirm these recorded sets');
+    await tester.ensureVisible(confirm);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Legacy aggregate draft'), findsNothing);
   });
 
   testWidgets('desktop keeps a continuous list with spaced exercises',
@@ -885,15 +928,15 @@ void main() {
     );
     final setsFieldInPushupCard = find.descendant(
       of: pushupCard,
-      matching: find.widgetWithText(TextField, 'Sets'),
+      matching: find.text('Add set'),
     );
 
     expect(find.text('Push Up'), findsOneWidget);
     expect(find.textContaining('A basic push up.'), findsOneWidget);
     expect(find.byType(BoundedScrollableText), findsWidgets);
     expect(setsFieldInPushupCard, findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Reps'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Weight (lb)'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Reps'), findsNWidgets(3));
+    expect(find.widgetWithText(TextField, 'Weight (lb)'), findsNWidgets(3));
 
     expect(instructionsInPushupCard, findsOneWidget);
     await tester.tap(find.byIcon(Icons.expand_less).first);
@@ -904,9 +947,20 @@ void main() {
     await tester.tap(find.byIcon(Icons.expand_more).first);
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextField, 'Sets'), '4');
-    await tester.enterText(find.widgetWithText(TextField, 'Reps'), '12');
-    await tester.enterText(find.widgetWithText(TextField, 'Weight (lb)'), '60');
+    await tester.enterText(find.widgetWithText(TextField, 'Reps').first, '12');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Weight (lb)').first, '60');
+    await tester.ensureVisible(find.byTooltip('Remove set 3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove set 3'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Add set'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add set'));
+    await tester.pump();
+    await tester.enterText(find.widgetWithText(TextField, 'Reps').last, '6');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Weight (lb)').last, '65');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump();
 
@@ -926,9 +980,15 @@ void main() {
         .collection('slotResults')
         .doc('slot-pushup')
         .get();
-    expect(results.data()?['sets'], 4);
-    expect(results.data()?['reps'], 12);
-    expect(results.data()?['weight'], 60);
+    expect(results.data()?['setResults'], '12:60|10:0|6:65');
+    expect(results.data()?['reps'], isNull);
+    expect(results.data()?['weight'], isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Set 3: 6 reps / 65 lb'), findsOneWidget);
+    expect(find.text('Add set'), findsNothing);
   });
 
   testWidgets(

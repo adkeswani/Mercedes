@@ -636,6 +636,33 @@ deletion/anonymization plus explicit relationship/history handling.
   prescription-subcollection versions remain readable; array slots use their
   ordinal and prescription subcollections retain persisted sort order.
   Immutable legacy versions are not rewritten.
+- Strength/reps activities (including each non-climbing circuit slot) record
+  separate reps and pounds for every set. Entry starts with the prescribed
+  slot set count (one if unspecified); athletes can add/remove rows. Completion
+  requires at least one set and validates every row. Timed, AMRAP, and climbing
+  recording and optional climbing instructions are unchanged.
+- `ExerciseActual.setResults` is an immutable ordered list of
+  `ExerciseSetActual(reps, weight)`. Firestore serializes it as a canonical
+  scalar, e.g. `8:50|6:55`, with aggregate `sets/reps/weight` absent or null.
+  A single full-string rules regex validates all sets, including the last,
+  without extra lookups or nested unrolling: there is no artificial set-count
+  cap, and the existing fifty-slot immutable validation-snapshot authorization
+  remains intact. Numbers use at most 15 digits for exact web/native integer
+  interoperability; normal Firestore document-size limits still apply.
+- Raw `setInputs` draft rows retain blanks and invalid edits locally and on the
+  server. The wire scalar percent-encodes each field independently, separated
+  by `:` and `|`; drafts validate shape/encoding, not completed numeric values.
+  Legacy aggregate results are preserved as one honestly labeled observation,
+  never multiplied into invented recorded sets. Old aggregate drafts restore
+  one editable row with a persistent compatibility notice, not copies of the
+  aggregate; athletes must explicitly confirm their recorded sets before
+  completing that draft.
+  Completed workout details, Exercise progress history, and charts display
+  each new recorded set separately; a source selection still selects a slot,
+  rather than creating separate selectors for its sets.
+  Scheduled older templates also accept new per-set results only when their
+  immutable inline/child prescription is reps-mode (and a typed block is
+  standard/circuit); historical aggregate completions need no migration.
 - New completion actuals are stored as `slotResults/{slotId}` documents and
   completion transitions are transactional. Firestore rules atomically bind
   each result to the parent result index and pinned workout slot. Existing

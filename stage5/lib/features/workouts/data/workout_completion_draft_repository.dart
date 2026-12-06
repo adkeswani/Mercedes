@@ -5,6 +5,7 @@ import 'package:stage5/features/workouts/data/workout_draft_local_store.dart';
 import 'package:stage5/features/workouts/data/workout_validation_snapshot.dart';
 import 'package:stage5/features/workouts/domain/climbing.dart';
 import 'package:stage5/features/workouts/domain/climbing_completion_input.dart';
+import 'package:stage5/features/workouts/domain/activity_recording_input.dart';
 import 'package:stage5/features/workouts/domain/workout_completion_draft.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 
@@ -390,7 +391,7 @@ class WorkoutCompletionDraftRepository {
           for (final entry in draft.slotInputs.entries)
             entry.key: entry.value.containsKey('climbingType')
                 ? encodeClimbingInput(entry.value)
-                : entry.value,
+                : encodeActivityInput(entry.value),
         },
         revision: draft.revision,
         clientId: draft.clientId,
@@ -558,7 +559,8 @@ class WorkoutCompletionDraftRepository {
           data['climbingSlotIds'] = climbing.keys.toList();
           data['slotInputs'] = {
             for (final entry in draft.slotInputs.entries)
-              if (!climbing.containsKey(entry.key)) entry.key: entry.value,
+              if (!climbing.containsKey(entry.key))
+                entry.key: encodeActivityInput(entry.value),
           };
         }
         transaction.set(draftRef, data);

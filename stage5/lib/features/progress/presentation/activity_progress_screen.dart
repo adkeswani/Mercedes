@@ -209,6 +209,10 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
 
   String _resultLabel(ActivityObservation observation) {
     final actual = observation.actual;
+    if (observation.setResult != null) {
+      return '${observation.recordingLabel}: ${observation.setResult!.reps} reps / '
+          '${observation.setResult!.weight} lb';
+    }
     final parts = [
       if (actual?.sets != null) '${actual!.sets} sets',
       if (actual?.reps != null) '${actual!.reps} reps',
@@ -217,7 +221,9 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
       if (actual?.roundsCompleted != null) '${actual!.roundsCompleted} rounds',
       if (actual?.notes != null) actual!.notes!,
     ];
-    return parts.isEmpty ? 'No recorded result' : parts.join(' / ');
+    return parts.isEmpty
+        ? 'No recorded result'
+        : '${observation.recordingLabel.isEmpty ? '' : '${observation.recordingLabel}: '}${parts.join(' / ')}';
   }
 }
 
@@ -238,7 +244,8 @@ class _ActivityChart extends StatelessWidget {
                 children: [
                   Text(metric.label,
                       style: Theme.of(context).textTheme.titleMedium),
-                  const Text('Recorded completions, oldest to newest'),
+                  const Text('Recorded sets separately, oldest to newest. '
+                      'Legacy aggregates remain single observations.'),
                   const SizedBox(height: 8),
                   KeyedSubtree(
                     key: Key('activity-chart-${metric.name}'),

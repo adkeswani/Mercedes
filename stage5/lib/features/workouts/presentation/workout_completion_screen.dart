@@ -1090,9 +1090,8 @@ class _ExerciseEntryCard extends ConsumerStatefulWidget {
 class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
     with AutomaticKeepAliveClientMixin {
   bool _expanded = true;
-  late final TextEditingController _setsController;
-  late final TextEditingController _repsController;
-  late final TextEditingController _weightController;
+  final _setControllers = <(TextEditingController, TextEditingController)>[];
+  bool _legacyDraft = false;
   late final TextEditingController _durationController;
   late final TextEditingController _attemptsController;
   late final TextEditingController _roundsController;
@@ -1156,12 +1155,21 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
         widget.initialInput?.containsKey(key) == true
             ? widget.initialInput![key] as String
             : fallback?.toString() ?? '';
-    _setsController = TextEditingController(
-        text: text('sets', actual == null ? slot.sets : actual.sets));
-    _repsController = TextEditingController(
-        text: text('reps', actual == null ? slot.reps : actual.reps));
-    _weightController = TextEditingController(
-        text: text('weight', actual == null ? slot.weight : actual.weight));
+    if (recordsRepsAndWeight(widget.block, slot)) {
+      final input = widget.initialInput ??
+          initialActivityInput(widget.block, slot, actual);
+      final rows = input['setInputs'] as List?;
+      _legacyDraft = rows == null || input['legacyAggregate'] == true;
+      for (final row in rows ??
+          [
+            {'reps': input['reps'] ?? '', 'weight': input['weight'] ?? ''}
+          ]) {
+        _setControllers.add((
+          TextEditingController(text: row['reps'] as String),
+          TextEditingController(text: row['weight'] as String),
+        ));
+      }
+    }
     _durationController = TextEditingController(
       text: text('durationSeconds',
           actual == null ? slot.durationSeconds : actual.durationSeconds),
@@ -1184,9 +1192,10 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
 
   @override
   void dispose() {
-    _setsController.dispose();
-    _repsController.dispose();
-    _weightController.dispose();
+    for (final (reps, weight) in _setControllers) {
+      reps.dispose();
+      weight.dispose();
+    }
     _durationController.dispose();
     _attemptsController.dispose();
     _roundsController.dispose();
@@ -1196,31 +1205,42 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
   void _emitActual() {
     final slot = widget.slot;
     widget.onInputChanged({
-      'sets': _setsController.text,
-      'reps': _repsController.text,
-      'weight': _weightController.text,
+      if (recordsRepsAndWeight(widget.block, slot))
+        'setInputs': [
+          for (final (reps, weight) in _setControllers)
+            {'reps': reps.text, 'weight': weight.text},
+        ],
+      if (_legacyDraft) 'legacyAggregate': true,
       'durationSeconds': _durationController.text,
       'attempts': _attemptsController.text,
       'roundsCompleted': _roundsController.text,
       'sent': _sent,
       'restSeconds': _restElapsedSeconds,
     });
+    if (recordsRepsAndWeight(widget.block, slot)) {
+      try {
+        widget.onActualChanged(activityActualFromInput(widget.block, slot, {
+          if (_legacyDraft) 'legacyAggregate': true,
+          'setInputs': [
+            for (final (reps, weight) in _setControllers)
+              {'reps': reps.text, 'weight': weight.text},
+          ],
+          'restSeconds': _restElapsedSeconds,
+        }));
+      } on FormatException {
+        // Incomplete entries are still saved in the raw draft.
+      } on ArgumentError {
+        // Completion validates all rows, including an empty set list.
+      }
+      return;
+    }
     widget.onActualChanged(
       ExerciseActual(
         exerciseId: slot.exerciseId,
         mode: slot.mode,
         slotId: slot.slotId,
-        sets: _isClimbing || _isTimed || _isAmrap
-            ? null
-            : int.tryParse(_setsController.text),
-        reps: _isClimbing || _isTimed || _isAmrap
-            ? null
-            : int.tryParse(_repsController.text.trim()),
         durationSeconds:
             _isTimed ? int.tryParse(_durationController.text) : null,
-        weight: _isClimbing || _isTimed || _isAmrap
-            ? null
-            : int.tryParse(_weightController.text.trim()),
         attempts: _isClimbing ? int.tryParse(_attemptsController.text) : null,
         sent: _isClimbing ? _sent : null,
         roundsCompleted: _isAmrap ? int.tryParse(_roundsController.text) : null,
@@ -1316,6 +1336,10 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
                     },
                   ),
                 ],
+              ] else if (widget.initialActual != null &&
+                  recordsRepsAndWeight(widget.block, slot)) ...[
+                const SizedBox(height: 12),
+                Text(widget.initialActual!.recordedSetSummary),
               ],
               if (widget.isAthlete) ...[
                 const SizedBox(height: 8),
@@ -1414,46 +1438,73 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
         ],
       );
     }
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: _setsController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Sets',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: (_) => _emitActual(),
-          ),
+    return Column(children: [
+      if (_legacyDraft)
+        const Text('Legacy aggregate draft restored as one editable set. '
+            'Verify it and add the other sets before completing.'),
+      if (_legacyDraft)
+        TextButton(
+          onPressed: () {
+            setState(() => _legacyDraft = false);
+            _emitActual();
+          },
+          child: const Text('Confirm these recorded sets'),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextField(
-            controller: _repsController,
-            decoration: const InputDecoration(
-              labelText: 'Reps',
-              border: OutlineInputBorder(),
-              isDense: true,
+      for (var i = 0; i < _setControllers.length; i++)
+        Padding(
+          key: ObjectKey(_setControllers[i].$1),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(children: [
+            Text('Set ${i + 1}'),
+            const SizedBox(width: 8),
+            Expanded(
+                child: TextField(
+              key: ValueKey('set-reps-${widget.slot.slotId}-$i'),
+              controller: _setControllers[i].$1,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Reps',
+                  border: OutlineInputBorder(),
+                  isDense: true),
+              onChanged: (_) => _emitActual(),
+            )),
+            const SizedBox(width: 8),
+            Expanded(
+                child: TextField(
+              key: ValueKey('set-weight-${widget.slot.slotId}-$i'),
+              controller: _setControllers[i].$2,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                  labelText: 'Weight (lb)',
+                  border: OutlineInputBorder(),
+                  isDense: true),
+              onChanged: (_) => _emitActual(),
+            )),
+            IconButton(
+              tooltip: 'Remove set ${i + 1}',
+              onPressed: () {
+                final removed = _setControllers[i];
+                setState(() => _setControllers.removeAt(i));
+                _emitActual();
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  removed.$1.dispose();
+                  removed.$2.dispose();
+                });
+              },
+              icon: const Icon(Icons.remove_circle_outline),
             ),
-            onChanged: (_) => _emitActual(),
-          ),
+          ]),
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextField(
-            controller: _weightController,
-            decoration: const InputDecoration(
-              labelText: 'Weight (lb)',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: (_) => _emitActual(),
-          ),
-        ),
-      ],
-    );
+      TextButton.icon(
+        onPressed: () {
+          setState(() => _setControllers
+              .add((TextEditingController(), TextEditingController())));
+          _emitActual();
+        },
+        icon: const Icon(Icons.add),
+        label: const Text('Add set'),
+      ),
+    ]);
   }
 }
 

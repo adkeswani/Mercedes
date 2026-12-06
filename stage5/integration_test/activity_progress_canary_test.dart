@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -67,10 +68,49 @@ void main() {
       await wait('numeric completion fields',
           find.widgetWithText(TextField, 'Weight (lb)'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Reps'), '8');
-      await tester.enterText(
-          find.widgetWithText(TextField, 'Weight (lb)'), '50');
+      final reps = find.widgetWithText(TextField, 'Reps');
+      final weight = find.widgetWithText(TextField, 'Weight (lb)');
+      expect(reps, findsNWidgets(3));
+      await tester.ensureVisible(find.byTooltip('Remove set 3'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Remove set 3'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Add set'));
+      await tester.tap(find.text('Add set'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('Remove set 3'));
+      await tester.tap(find.byTooltip('Remove set 3'));
+      await tester.pumpAndSettle();
+      await tester.enterText(reps.first, '8');
+      await tester.enterText(weight.first, '50');
+      await tester.ensureVisible(reps.last);
+      await tester.enterText(reps.last, '6');
+      await tester.enterText(weight.last, '55');
       FocusManager.instance.primaryFocus?.unfocus();
+      var setsSaved = false;
+      await waits.waitForCondition(
+        condition: 'every set saved in server draft',
+        isSatisfied: () => setsSaved,
+        pump: () async {
+          await tester.pump(const Duration(milliseconds: 100));
+          final draft = await FirebaseFirestore.instance
+              .doc(
+                  'workoutInstances/browser-exercise-types-workout/completionDrafts/current')
+              .get();
+          setsSaved = draft.data()?['slotInputs']?['slot-standard']
+                  ?['setInputs'] ==
+              '8:50|6:55';
+        },
+      );
+      mountedAppRouter(tester).go('/athlete/today');
+      await wait('dashboard after saving sets', find.text('Today'));
+      mountedAppRouter(tester)
+          .go('/athlete/workouts/browser-exercise-types-workout');
+      await wait('restored set fields', weight);
+      await tester.pumpAndSettle();
+      expect(reps, findsNWidgets(2));
+      expect(tester.widget<TextField>(reps.last).controller!.text, '6');
+      expect(tester.widget<TextField>(weight.last).controller!.text, '55');
       final complete = find.text('Mark as Completed');
       await waits.runStep('complete numeric activity', () async {
         await tester.scrollUntilVisible(complete, 250,
@@ -109,7 +149,7 @@ void main() {
     expect(
         find.descendant(
           of: source,
-          matching: find.textContaining('3 recordings'),
+          matching: find.textContaining('4 recordings'),
         ),
         findsOneWidget);
     expect(chart('weight'), findsNothing);
@@ -124,7 +164,7 @@ void main() {
       });
     }
     expect(find.textContaining('0 to '), findsNothing);
-    for (final entry in {'reps': '10', 'weight': '50'}.entries) {
+    for (final entry in {'reps': '10', 'weight': '55'}.entries) {
       expect(
           find.descendant(
             of: chart(entry.key),
@@ -135,7 +175,8 @@ void main() {
     final weightPlot = find.byKey(const Key('progress-exercise-weight-lines'));
     final painter = tester.widget<CustomPaint>(weightPlot).painter!
         as ProgressLineChartPainter;
-    expect(painter.series.single.values, [40, 45, 50]);
+    expect(painter.series.single.values, [40, 45, 50, 55]);
+    expect(find.textContaining('Set 2: 6 reps / 55 lb'), findsOneWidget);
     final oldestPoint =
         painter.markerPositions(tester.getSize(weightPlot))['weight']!.first!;
     await tester.tapAt(tester.getTopLeft(weightPlot) + oldestPoint);

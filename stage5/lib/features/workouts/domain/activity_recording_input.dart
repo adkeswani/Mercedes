@@ -2,6 +2,37 @@ import 'package:stage5/core/enums.dart';
 import 'package:stage5/features/workouts/domain/workout_block.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 
+Map<String, dynamic> encodeActivityInput(Map<String, dynamic> input) => {
+      ...input,
+      if (input['setInputs'] is List)
+        'setInputs': (input['setInputs'] as List)
+            .map((row) => '${Uri.encodeComponent(row['reps'] as String)}:'
+                '${Uri.encodeComponent(row['weight'] as String)}')
+            .join('|'),
+    };
+
+Map<String, dynamic> decodeActivityInput(Map<String, dynamic> input) => {
+      ...input,
+      if (input['setInputs'] is String)
+        'setInputs': (input['setInputs'] as String).isEmpty
+            ? <Map<String, String>>[]
+            : (input['setInputs'] as String).split('|').map((text) {
+                final parts = text.split(':');
+                if (parts.length != 2) {
+                  throw const FormatException('Invalid saved set input');
+                }
+                try {
+                  return {
+                    'reps': Uri.decodeComponent(parts[0]),
+                    'weight': Uri.decodeComponent(parts[1]),
+                  };
+                } on ArgumentError {
+                  throw const FormatException(
+                      'Invalid saved set input encoding');
+                }
+              }).toList(),
+    };
+
 int? parseActivityInteger(
   String text, {
   required String label,
@@ -39,13 +70,34 @@ ExerciseActual activityActualFromInput(
       parseActivityInteger(input[key] as String? ?? '',
           label: label, minimum: minimum, requiredValue: requiredValue);
   final repsMode = recordsRepsAndWeight(block, slot);
+  if (repsMode && input['legacyAggregate'] == true) {
+    throw ArgumentError(
+        'Verify the legacy aggregate and confirm the recorded sets.');
+  }
+  final rows = input['setInputs'] as List?;
+  if (rows != null && !repsMode) {
+    throw ArgumentError('Set entry requires a strength/reps activity');
+  }
   final actual = ExerciseActual(
     slotId: slot.slotId,
     exerciseId: slot.exerciseId,
     mode: slot.mode,
-    sets: repsMode ? number('sets', 'Sets', 1) : null,
-    reps: repsMode ? number('reps', 'Reps', 1, requiredValue: true) : null,
-    weight: repsMode
+    setResults: repsMode && rows != null
+        ? [
+            for (final row in rows)
+              ExerciseSetActual(
+                reps: parseActivityInteger(row['reps'] as String,
+                    label: 'Set reps', minimum: 1, requiredValue: true)!,
+                weight: parseActivityInteger(row['weight'] as String,
+                    label: 'Set weight (lb)', minimum: 0, requiredValue: true)!,
+              ),
+          ]
+        : null,
+    sets: repsMode && rows == null ? number('sets', 'Sets', 1) : null,
+    reps: repsMode && rows == null
+        ? number('reps', 'Reps', 1, requiredValue: true)
+        : null,
+    weight: repsMode && rows == null
         ? number('weight', 'Weight (lb)', 0, requiredValue: true)
         : null,
     durationSeconds: timed ? number('durationSeconds', 'Duration', 0) : null,
@@ -61,6 +113,20 @@ ExerciseActual activityActualFromInput(
 Map<String, dynamic> initialActivityInput(
         WorkoutBlock block, ExerciseSlot slot, ExerciseActual? actual) =>
     {
+      if (recordsRepsAndWeight(block, slot) &&
+          (actual == null || actual.setResults != null))
+        'setInputs': actual?.setResults != null
+            ? [
+                for (final set in actual!.setResults!)
+                  {'reps': '${set.reps}', 'weight': '${set.weight}'}
+              ]
+            : [
+                for (var i = 0; i < (slot.sets ?? 1); i++)
+                  {
+                    'reps': slot.reps?.toString() ?? '',
+                    'weight': slot.weight?.toString() ?? ''
+                  }
+              ],
       'sets': (actual == null ? slot.sets : actual.sets)?.toString() ?? '',
       'reps': (actual == null ? slot.reps : actual.reps)?.toString() ?? '',
       'weight':

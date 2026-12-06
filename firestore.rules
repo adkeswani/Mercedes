@@ -1121,13 +1121,14 @@ service cloud.firestore {
                'exerciseId', 'mode', 'sets', 'reps', 'durationSeconds',
                'weight', 'restSeconds', 'attempts', 'sent',
                'roundsCompleted', 'notes', 'slotOrder', 'climbingType', 'rpe',
-               'circuitRows', 'freeRows', 'rowIds'
+               'circuitRows', 'freeRows', 'rowIds', 'setResults'
              ])
              && data.exerciseId is string
              && data.exerciseId.size() > 0
              && data.slotOrder is int
              && data.slotOrder >= 0
              && data.mode in ['reps', 'time', 'amrap']
+             && (!('setResults' in data) || validRecordedSets(data))
              && (!('sets' in data)
                  || data.sets == null
                  || (data.sets is int && data.sets >= 1))
@@ -1159,10 +1160,38 @@ service cloud.firestore {
                  || data.notes is string);
     }
 
+    // A canonical scalar avoids nested per-set unrolling and validates even
+    // the final set without consuming the fifty-slot snapshot lookup budget.
+    function validRecordedSets(data) {
+      return data.setResults is string
+             && data.setResults.matches('^[1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14})([|][1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14}))*$')
+             && data.mode == 'reps'
+             && data.get('sets', null) == null
+             && data.get('reps', null) == null
+             && data.get('weight', null) == null
+             && data.get('durationSeconds', null) == null
+             && data.get('roundsCompleted', null) == null
+             && data.get('attempts', null) == null
+             && data.get('sent', null) == null;
+    }
+
+    function validSetDraft(data) {
+      // Percent-encoded text preserves blank/invalid edits until completion.
+      // Each field is escaped independently so separators cannot forge rows.
+      return !('setResults' in data)
+             && (!('setInputs' in data)
+                 || (data.setInputs is string
+                     && data.setInputs.matches("^(([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*:([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*([|]([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*:([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*)*)?$")));
+    }
+
     function validClimbingResultForBlock(rawBlock, rawData, draft, sharded, prescription) {
       let block = rawBlock;
       let data = rawData;
-      return ((block.type in ['climbingCircuit', 'freeClimbing'])
+      return (!data.keys().hasAny(['setResults', 'setInputs'])
+                 || (block.type in ['standardExercise', 'circuit']
+                     && prescription.mode == 'reps'))
+             && (!draft || validSetDraft(data))
+             && ((block.type in ['climbingCircuit', 'freeClimbing'])
                 && data.climbingType == block.type
                 && validClimbingNote(data)
                 && (!draft || (data.keys().hasOnly([
@@ -1185,12 +1214,31 @@ service cloud.firestore {
                     && validActivityNumbers(block, prescription, data))));
     }
 
-    function validTypedResult(version, data) {
+    function validOlderSetResult(instance, version, data) {
+      let typed = version.get('storageFormat', '') == 'typedWorkoutBlocksV1';
+      let slot = typed
+                 ? ('slots' in version ? version.slots[data.slotOrder]
+                    : get(/databases/$(database)/documents/workoutTemplates/$(instance.workoutTemplateId)/workoutTemplateVersions/$(instance.workoutTemplateVersion)/exerciseSlots/$(data.slotOrder)).data)
+                 : (version.get('storageFormat', '') == 'exercisePrescriptionSubcollection'
+                    ? get(/databases/$(database)/documents/workoutTemplates/$(instance.workoutTemplateId)/workoutTemplateVersions/$(instance.workoutTemplateVersion)/exercisePrescriptions/$(data.slotOrder)).data
+                    : version.exercises[data.slotOrder]);
+      let type = typed
+                 ? ('blocks' in version ? version.blocks[slot.blockSortOrder].type
+                    : get(/databases/$(database)/documents/workoutTemplates/$(instance.workoutTemplateId)/workoutTemplateVersions/$(instance.workoutTemplateVersion)/workoutBlocks/$(slot.blockId)).data.type)
+                 : 'standardExercise';
+      let prescription = typed ? slot.prescription : slot;
+      return type in ['standardExercise', 'circuit']
+             && prescription.get('mode', 'reps') == 'reps'
+             && validRecordedSets(data);
+    }
+
+    function validTypedResult(instance, version, data) {
       return ((version.get('storageFormat', '') != 'typedWorkoutBlocksV1'
               || !('blocks' in version) || !('slots' in version)
               || !('slotCount' in version))
                 && !('climbingType' in data) && !('rpe' in data)
-                && !('circuitRows' in data) && !('freeRows' in data) && !('rowIds' in data))
+                && !('circuitRows' in data) && !('freeRows' in data) && !('rowIds' in data)
+                && (!('setResults' in data) || validOlderSetResult(instance, version, data)))
              || (version.storageFormat == 'typedWorkoutBlocksV1'
                 && 'blocks' in version && 'slots' in version && 'slotCount' in version
                 && validClimbingResultForBlock(
@@ -1203,8 +1251,9 @@ service cloud.firestore {
       return !(block.type in ['standardExercise', 'circuit']
                && prescription.mode == 'reps')
              || (data.mode == 'reps'
-                 && data.reps is int && data.reps >= 1
-                 && data.weight is int && data.weight >= 0);
+                 && (('setResults' in data) ? validRecordedSets(data)
+                     : (data.reps is int && data.reps >= 1
+                        && data.weight is int && data.weight >= 0)));
     }
 
     function canWriteClimbingSlotResult(instanceId, slotId, data, type) {
@@ -1260,13 +1309,14 @@ service cloud.firestore {
              && after.actualsStorageFormat == 'slotResultsSubcollection'
              && after.actualSlotIds.hasAny([slotId]) && after.updatedAt == request.time
              && hasValidSlotResult(data)
-             && validTypedResult(version, data)
-             && hasValidResultSlot(instance, version, slotId, data);
+             && hasValidResultSlot(instance, version, slotId, data)
+             && validTypedResult(instance, version, data);
     }
 
     function hasNoInlineClimbingInput(inputs, index) {
       return inputs.size() <= index
              || (inputs.values()[index] is map
+                 && validSetDraft(inputs.values()[index])
                  && !inputs.values()[index].keys().hasAny([
                       'climbingType', 'circuitRows', 'freeRows', 'rowIds'
                     ]));

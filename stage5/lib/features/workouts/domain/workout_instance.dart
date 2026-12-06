@@ -291,6 +291,46 @@ class WorkoutInstance {
 ///
 /// Captures what the athlete actually performed vs. the prescription,
 /// including timer data for rest and work duration.
+/// Canonical scalar encoding lets Firestore validate every set in one regex,
+/// without nested unrolling or additional document lookups.
+class ExerciseSetActual {
+  const ExerciseSetActual({required this.reps, required this.weight});
+  final int reps;
+  final int weight;
+
+  void validate() {
+    if (reps < 1 ||
+        reps > 999999999999999 ||
+        weight < 0 ||
+        weight > 999999999999999) {
+      throw ArgumentError('Set reps must be positive and weight nonnegative, '
+          'using at most 15 digits');
+    }
+  }
+
+  static String encode(List<ExerciseSetActual> sets) {
+    for (final set in sets) {
+      set.validate();
+    }
+    return sets.map((set) => '${set.reps}:${set.weight}').join('|');
+  }
+
+  static List<ExerciseSetActual> decode(Object encoded) {
+    if (encoded is! String ||
+        RegExp(r'^[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14})(?:\|[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14}))*$')
+                .firstMatch(encoded)
+                ?.end !=
+            encoded.length) {
+      throw const FormatException('Invalid recorded sets');
+    }
+    return encoded.split('|').map((text) {
+      final values = text.split(':');
+      return ExerciseSetActual(
+          reps: int.parse(values[0]), weight: int.parse(values[1]));
+    }).toList();
+  }
+}
+
 class ExerciseActual {
   ExerciseActual({
     required this.exerciseId,
@@ -307,9 +347,11 @@ class ExerciseActual {
     this.notes,
     this.climbingType,
     this.rpe,
+    List<ExerciseSetActual>? setResults,
     List<ClimbingCircuitResultRow>? circuitRows,
     List<FreeClimbingResultRow>? freeRows,
-  })  : slotId = slotId ?? 'legacy-result-$exerciseId',
+  })  : setResults = setResults == null ? null : List.unmodifiable(setResults),
+        slotId = slotId ?? 'legacy-result-$exerciseId',
         circuitRows =
             circuitRows == null ? null : List.unmodifiable(circuitRows),
         freeRows = freeRows == null ? null : List.unmodifiable(freeRows),
@@ -323,6 +365,15 @@ class ExerciseActual {
   final int? durationSeconds;
   final int? weight;
   final int? restSeconds;
+  final List<ExerciseSetActual>? setResults;
+
+  String get recordedSetSummary => setResults != null
+      ? [
+          for (var i = 0; i < setResults!.length; i++)
+            'Set ${i + 1}: ${setResults![i].reps} reps / ${setResults![i].weight} lb'
+        ].join('\n')
+      : 'Legacy aggregate (individual sets not recorded): '
+          '${sets == null ? '' : '$sets sets / '}$reps reps / $weight lb';
 
   /// Number of climbing attempts the athlete made on the route.
   final int? attempts;
@@ -340,7 +391,7 @@ class ExerciseActual {
   final List<FreeClimbingResultRow>? freeRows;
 
   Map<String, dynamic> toMap() {
-    if (climbingType != null) validate();
+    if (climbingType != null || setResults != null) validate();
     return {
       'exerciseId': exerciseId,
       'mode': mode.name,
@@ -353,6 +404,8 @@ class ExerciseActual {
         'attempts': attempts,
         'sent': sent,
         'roundsCompleted': roundsCompleted,
+        if (setResults != null)
+          'setResults': ExerciseSetActual.encode(setResults!),
       },
       'notes': notes,
       if (climbingType != null) ...{
@@ -390,6 +443,9 @@ class ExerciseActual {
       notes: data['notes'] as String?,
       climbingType: data['climbingType'] as String?,
       rpe: data['rpe'] as int?,
+      setResults: data['setResults'] == null
+          ? null
+          : ExerciseSetActual.decode(data['setResults']!),
       circuitRows: data['circuitRows'] == null
           ? null
           : decodeCircuitResults(data['circuitRows'] as List, data['rowIds']),
@@ -417,9 +473,13 @@ class ExerciseActual {
       throw ArgumentError('Actual mode must match its pinned exercise slot');
     }
     if (recordsRepsAndWeight(block, pinned) &&
+        setResults == null &&
         (reps == null || weight == null)) {
       throw ArgumentError(
           'Enter reps and weight (lb) for ${pinned.exerciseName ?? pinned.exerciseId}');
+    }
+    if (setResults != null && !recordsRepsAndWeight(block, pinned)) {
+      throw ArgumentError('Recorded sets require a strength/reps activity');
     }
     if (block is ClimbingCircuitBlock) {
       if (climbingType != 'climbingCircuit' ||
@@ -458,6 +518,24 @@ class ExerciseActual {
     }
     if (exerciseId.isEmpty) {
       throw ArgumentError('exerciseId cannot be empty');
+    }
+    if (setResults != null) {
+      if (setResults!.isEmpty ||
+          mode != ExerciseMode.reps ||
+          climbingType != null ||
+          sets != null ||
+          reps != null ||
+          weight != null ||
+          durationSeconds != null ||
+          roundsCompleted != null ||
+          attempts != null ||
+          sent != null) {
+        throw ArgumentError(
+            'Recorded sets cannot be empty or mix aggregate actuals');
+      }
+      for (final set in setResults!) {
+        set.validate();
+      }
     }
     if (sets != null && sets! < 1) {
       throw ArgumentError('sets must be >= 1 when provided');

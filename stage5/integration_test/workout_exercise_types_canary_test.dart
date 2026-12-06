@@ -82,7 +82,7 @@ void main() {
         timeout: const Duration(seconds: 30),
       );
 
-      // Standard exercise: sets/reps/weight fields, visible without
+      // Standard exercise: individual set fields, visible without
       // scrolling since it is the first card.
       await _waitFor(
         tester,
@@ -93,18 +93,15 @@ void main() {
       await waits.runStep(
         'enter standard exercise actuals',
         () async {
-          await tester.enterText(
-            find.widgetWithText(TextField, 'Sets'),
-            '3',
-          );
-          await tester.enterText(
-            find.widgetWithText(TextField, 'Reps'),
-            '10',
-          );
-          await tester.enterText(
-            find.widgetWithText(TextField, 'Weight (lb)'),
-            '20',
-          );
+          final reps = find.widgetWithText(TextField, 'Reps');
+          final weight = find.widgetWithText(TextField, 'Weight (lb)');
+          expect(reps, findsNWidgets(3));
+          for (var i = 0; i < 3; i++) {
+            await tester.ensureVisible(reps.at(i));
+            await tester.pumpAndSettle();
+            await tester.enterText(reps.at(i), '${10 - i}');
+            await tester.enterText(weight.at(i), '${20 + i * 5}');
+          }
         },
       );
 
@@ -262,9 +259,9 @@ void main() {
           'slot-amrap',
         ]),
       );
-      expect(bySlotId['slot-standard']?['sets'], 3);
-      expect(bySlotId['slot-standard']?['reps'], 10);
-      expect(bySlotId['slot-standard']?['weight'], 20);
+      expect(bySlotId['slot-standard']?['setResults'], '10:20|9:25|8:30');
+      expect(bySlotId['slot-standard']?['reps'], isNull);
+      expect(bySlotId['slot-standard']?['weight'], isNull);
       expect(bySlotId['slot-timed']?['durationSeconds'], 35);
       expect(bySlotId['slot-climbing']?['attempts'], 4);
       expect(bySlotId['slot-climbing']?['sent'], isTrue);

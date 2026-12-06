@@ -28,6 +28,34 @@ void main() {
       reps: 8,
       weight: 0);
 
+  test('charts each differing set separately, but legacy aggregates only once',
+      () {
+    final observations = ActivityObservation.fromWorkout(
+        progressInstance(actuals: [
+          ExerciseActual(
+            exerciseId: actual.exerciseId,
+            slotId: actual.slotId,
+            mode: actual.mode,
+            setResults: const [
+              ExerciseSetActual(reps: 8, weight: 50),
+              ExerciseSetActual(reps: 6, weight: 55),
+            ],
+          )
+        ]),
+        version,
+        workoutName: 'Workout');
+    expect(observations.map(ActivityMetric.reps.value), [8, 6]);
+    expect(observations.map(ActivityMetric.weight.value), [50, 55]);
+    expect(observations.map((o) => o.recordingLabel), ['Set 1', 'Set 2']);
+    expect(observations.map((o) => o.selectionKey).toSet(), hasLength(1));
+    final legacy = ActivityObservation.fromWorkout(
+        progressInstance(actuals: [actual]), version,
+        workoutName: 'Workout');
+    expect(legacy, hasLength(1));
+    expect(
+        legacy.single.recordingLabel, contains('individual sets not recorded'));
+  });
+
   test(
       'includes generic activities inside climbing workouts without treating climbing as reps',
       () {

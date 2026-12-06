@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:stage5/features/workouts/domain/climbing_completion_input.dart';
+import 'package:stage5/features/workouts/domain/activity_recording_input.dart';
 
 const workoutCompletionDraftSchemaVersion = 1;
 
@@ -82,7 +83,7 @@ class WorkoutCompletionDraft {
         for (final entry in slotInputs.entries)
           entry.key: entry.value.containsKey('climbingType')
               ? encodeClimbingInput(entry.value)
-              : entry.value,
+              : encodeActivityInput(entry.value),
       },
       'revision': revision,
       'clientId': clientId,
@@ -121,9 +122,9 @@ class WorkoutCompletionDraft {
         throw const FormatException('Workout draft slot input is invalid');
       }
       slotInputs[entry.key as String] =
-          decodeClimbingInput(Map<String, dynamic>.from(
+          decodeActivityInput(decodeClimbingInput(Map<String, dynamic>.from(
         entry.value as Map,
-      ));
+      )));
     }
     final draft = WorkoutCompletionDraft(
       instanceId: _requiredString(data, 'instanceId'),
@@ -189,6 +190,17 @@ class WorkoutCompletionDraft {
           throw FormatException('Invalid climbing draft: $error');
         } on TypeError catch (error) {
           throw FormatException('Invalid climbing draft: $error');
+        }
+      }
+      if (entry.value.containsKey('setInputs')) {
+        final rows = entry.value['setInputs'];
+        if (rows is! List ||
+            rows.any((row) =>
+                row is! Map ||
+                row.length != 2 ||
+                row['reps'] is! String ||
+                row['weight'] is! String)) {
+          throw const FormatException('Invalid per-set draft input');
         }
       }
     }

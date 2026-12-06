@@ -43,6 +43,16 @@ test("ownership mismatch prevents reset mutations", () => {
   assert.doesNotThrow(() => verifyOwnership({ createdBy: "owner" }, "owner"));
 });
 
+test("per-set completions survive reset; corrupt final sets do not", () => {
+  for (const [encoded, incompatible] of [
+    ["8:50|6:55", false], ["8:50|0:55", true], ["8:50|6:-1", true],
+  ]) {
+    assert.equal(incompatibleCompletion({}, version, [{
+      id: "bench", data: { exerciseId: "instructions", mode: "reps", setResults: encoded },
+    }]), incompatible);
+  }
+});
+
 test("compatible legacy history uses array indexes or prescription storage order", () => {
   const slot = { exerciseId: "instructions", sortOrder: 5, mode: "reps" };
   const result = { exerciseId: "instructions", mode: "reps", reps: 8, weight: 0 };

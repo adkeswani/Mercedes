@@ -275,6 +275,52 @@ describe('fifty exercise slots', () => {
     await assertSucceeds(finish(state, ref));
   });
 
+  it('validates every recorded set at slot fifty without extra lookups', async () => {
+    const state = await seedRecording();
+    const ref = await snapshot(state);
+    const last = ref.collection('inputs').doc('slot-49');
+    const value = {exerciseId: 'exercise', slotOrder: 49, mode: 'reps'};
+    for (const setResults of ['8:50|0:55', '8:50|6:-1', '8:50|6:2.5',
+      `${Array(30).fill('8:50').join('|')}|0:55`,
+      '8:50|6:55|', '8:50\n', '', ['8:50'], {reps: 8, weight: 50}]) {
+      await assertFails(last.set({slotOrder: 49, value: {...value, setResults}}));
+    }
+    await assertFails(last.set({slotOrder: 49, value: {...value,
+      setResults: '8:50|6:55', reps: 8}}));
+    await assertFails(testEnv.authenticatedContext(STRANGER).firestore()
+      .doc(last.path).set({slotOrder: 49, value: {...value, setResults: '8:50'}}));
+    for (let i = 0; i < 50; i++) {
+      await assertSucceeds(ref.collection('inputs').doc(`slot-${i}`).set({
+        slotOrder: i, value: {exerciseId: 'exercise', slotOrder: i,
+          mode: 'reps', setResults: Array.from({length: 30}, (_, j) =>
+            `${8 + j}:${50 + j}`).join('|')},
+      }));
+      await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
+    }
+    await assertSucceeds(finish(state, ref));
+  });
+
+  it('restores per-set raw draft input and rejects malformed final rows and timed pins', async () => {
+    const state = await seedRecording();
+    const ref = await snapshot(state, 'draft');
+    const last = ref.collection('inputs').doc('slot-49');
+    await assertSucceeds(last.set({slotOrder: 49, value: {
+      setInputs: '8:50|:6%3A%7C%25%20lb',
+    }}));
+    for (const setInputs of ['8:50|6', '8:50|6:%ZZ', [{reps: '8', weight: '50'}]]) {
+      await assertFails(last.set({slotOrder: 49, value: {setInputs}}));
+    }
+    for (const type of ['timedInterval', 'amrap', 'climbingRoute', 'climbingCircuit', 'freeClimbing']) {
+      await testEnv.withSecurityRulesDisabled(async ctx => {
+        const data = manifest();
+        data.blocks[49].type = type;
+        await ctx.firestore().doc('workoutTemplates/fifty/workoutTemplateVersions/1')
+          .set({...data, publishState: 'published'});
+      });
+      await assertFails(last.set({slotOrder: 49, value: {setInputs: '8:50'}}));
+    }
+  });
+
   it('cleans fifty draft children and receipts before a version number can be reused', async () => {
     const state = await authoring();
     await children(state);
@@ -5542,7 +5588,42 @@ describe('workoutInstances', () => {
     );
   });
 
-  it('requires numeric reps and pounds for every generic reps slot', async () => {
+  it.each(['inline', 'child'])('records per-set results against older %s prescription pins', async storage => {
+    await seedInstance();
+    const versionPath = 'workoutTemplates/w1/workoutTemplateVersions/1';
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await db.doc(versionPath).set(storage === 'inline'
+        ? {versionNumber: 1, exercises: [{exerciseId: 'e1', mode: 'time'}]}
+        : {versionNumber: 1, storageFormat: 'exercisePrescriptionSubcollection'});
+      if (storage === 'child') await db.doc(`${versionPath}/exercisePrescriptions/0`)
+        .set({exerciseId: 'e1', mode: 'time'});
+      await db.doc(`workoutInstances/${INSTANCE_ID}`).update({
+        actualsStorageFormat: 'slotResultsSubcollection', actualSlotIds: [],
+      });
+    });
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    const instance = db.doc(`workoutInstances/${INSTANCE_ID}`);
+    const complete = () => {
+      const batch = db.batch();
+      batch.update(instance, {status: 'completed', rpe: 7, durationMinutes: 60,
+        actualsStorageFormat: 'slotResultsSubcollection', actualSlotIds: ['legacy-slot-0'],
+        actuals: deleteField(), updatedAt: serverTimestamp()});
+      batch.set(instance.collection('slotResults').doc('legacy-slot-0'),
+        {exerciseId: 'e1', slotOrder: 0, mode: 'reps', setResults: '8:50|6:55'});
+      return batch.commit();
+    };
+    await assertFails(complete());
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      if (storage === 'inline') await ctx.firestore().doc(versionPath)
+        .update({exercises: [{exerciseId: 'e1', mode: 'reps'}]});
+      else await ctx.firestore().doc(`${versionPath}/exercisePrescriptions/0`)
+        .update({mode: 'reps'});
+    });
+    await assertSucceeds(complete());
+  });
+
+  it.each(['standardExercise', 'circuit'])('requires numeric reps and pounds for every generic reps slot in %s', async type => {
     await seedInstance();
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const version = ctx.firestore().collection('workoutTemplates').doc('w1')
@@ -5551,7 +5632,7 @@ describe('workoutInstances', () => {
         prescription: { mode: 'reps' } };
       await version.set({ versionNumber: 1, storageFormat: 'typedWorkoutBlocksV1',
         blockCount: 1, slotCount: 1, slots: [slot],
-        blocks: [{ blockId: 'numeric-block', type: 'standardExercise' }] });
+        blocks: [{ blockId: 'numeric-block', type }] });
     });
     const db = testEnv.authenticatedContext(ATHLETE).firestore();
     const instance = db.collection('workoutInstances').doc(INSTANCE_ID);
@@ -5580,8 +5661,11 @@ describe('workoutInstances', () => {
       { reps: 8, weight: 2.5 }, { reps: 8 }, { weight: 0 },
       { reps: 8, weight: 0, sets: 0 },
       { mode: 'time', durationSeconds: 30 },
+      { setResults: '8:50|0:55' }, { setResults: '8:50|6:-1' },
+      { setResults: '8:50', sets: 2 },
     ]) await assertFails(complete(invalid));
-    await assertSucceeds(complete({ reps: 8, weight: 0, sets: 3 }));
+    await assertSucceeds(complete(type === 'circuit'
+      ? {setResults: '8:50|6:55'} : { reps: 8, weight: 0, sets: 3 }));
   });
 
   it('allows athlete completion actuals keyed by stable slot ID', async () => {

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stage5/core/enums.dart';
 import 'package:stage5/features/workouts/domain/activity_recording_input.dart';
 import 'package:stage5/features/workouts/domain/workout_block.dart';
+import 'package:stage5/features/workouts/domain/workout_instance.dart';
 
 void main() {
   ExerciseSlot slot({int? reps, int? weight}) => ExerciseSlot(
@@ -48,14 +49,111 @@ void main() {
     final block =
         StandardExerciseBlock(blockId: 'b', sortOrder: 0, exercise: activity);
     final input = initialActivityInput(block, activity, null);
-    expect(activityActualFromInput(block, activity, input).weight, 50);
     expect(
-        () =>
-            activityActualFromInput(block, activity, {...input, 'weight': ''}),
+        activityActualFromInput(block, activity, input)
+            .setResults!
+            .single
+            .weight,
+        50);
+    expect(
+        () => activityActualFromInput(block, activity, {
+              ...input,
+              'setInputs': [
+                {'reps': '8', 'weight': ''}
+              ]
+            }),
         throwsFormatException);
     expect(activity.copyWith(clearReps: true, clearWeight: true).reps, isNull);
     expect(
         activity.copyWith(clearReps: true, clearWeight: true).weight, isNull);
+  });
+
+  test('prescribed sets seed separate editable rows inside circuits', () {
+    final activity = slot(reps: 8, weight: 50).copyWith(sets: 3);
+    final block = CircuitBlock(
+        blockId: 'c',
+        sortOrder: 0,
+        slots: [activity],
+        rounds: 2,
+        restBetweenRoundsSeconds: 0);
+    final input = initialActivityInput(block, activity, null);
+    expect(input['setInputs'], hasLength(3));
+    input['setInputs'] = [
+      {'reps': '8', 'weight': '50'},
+      {'reps': '6', 'weight': '55'},
+    ];
+    final actual = activityActualFromInput(block, activity, input);
+    expect(actual.setResults!.map((set) => set.reps), [8, 6]);
+    expect(actual.setResults!.map((set) => set.weight), [50, 55]);
+    expect(actual.reps, isNull);
+    expect(actual.sets, isNull);
+    final restored =
+        ExerciseActual.fromMap(actual.toMap(), slotId: activity.slotId);
+    expect(restored.recordedSetSummary, contains('Set 2: 6 reps / 55 lb'));
+    for (final invalid in [
+      '0:50',
+      '8:50|6:-1',
+      '8:50|0:55',
+      '8:50|6:2.5',
+      '8:50\n',
+      ''
+    ]) {
+      expect(
+          () => ExerciseActual.fromMap(
+              {...actual.toMap(), 'setResults': invalid},
+              slotId: activity.slotId),
+          throwsFormatException);
+    }
+    expect(() => activityActualFromInput(block, activity, {'setInputs': []}),
+        throwsArgumentError);
+    expect(
+        () => activityActualFromInput(block, activity, {
+              'setInputs': [
+                {'reps': '8', 'weight': '50'},
+                {'reps': '', 'weight': '55'}
+              ]
+            }),
+        throwsFormatException);
+    expect(
+        () => ExerciseActual(
+                exerciseId: 'bench',
+                mode: ExerciseMode.reps,
+                setResults: actual.setResults,
+                reps: 8)
+            .validate(),
+        throwsArgumentError);
+  });
+
+  test('legacy aggregates are retained, never expanded into fabricated sets',
+      () {
+    final activity = slot();
+    final block =
+        StandardExerciseBlock(blockId: 'b', sortOrder: 0, exercise: activity);
+    final legacy = ExerciseActual.fromMap({
+      'exerciseId': 'bench',
+      'mode': 'reps',
+      'sets': 3,
+      'reps': 8,
+      'weight': 50,
+    }, slotId: activity.slotId);
+    legacy.validateForBlock(block);
+    expect(legacy.setResults, isNull);
+    expect(initialActivityInput(block, activity, legacy)['setInputs'], isNull);
+    expect(legacy.recordedSetSummary, contains('individual sets not recorded'));
+    final restoredDraft = {
+      'legacyAggregate': true,
+      'setInputs': [
+        {'reps': '8', 'weight': '50'}
+      ],
+    };
+    expect(() => activityActualFromInput(block, activity, restoredDraft),
+        throwsArgumentError);
+    expect(
+        activityActualFromInput(block, activity, {
+          ...restoredDraft,
+          'legacyAggregate': false,
+        }).setResults,
+        hasLength(1));
   });
 
   test('timed and AMRAP activities do not require reps or weight', () {
@@ -72,6 +170,13 @@ void main() {
         activityActualFromInput(block, timed, {'durationSeconds': '30'});
     expect(actual.durationSeconds, 30);
     expect(actual.weight, isNull);
+    expect(
+        () => activityActualFromInput(block, timed, {
+              'setInputs': [
+                {'reps': '8', 'weight': '50'}
+              ],
+            }),
+        throwsArgumentError);
     final amrap = ExerciseSlot(
         exerciseId: 'laps', sortOrder: 0, mode: ExerciseMode.amrap);
     expect(

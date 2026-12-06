@@ -42,7 +42,10 @@ void main() {
       ];
 
   Future<void> pump(WidgetTester tester,
-      {bool fail = false, int reps = 8, int weight = 0}) async {
+      {bool fail = false,
+      int reps = 8,
+      int weight = 0,
+      List<ActivityObservation>? source}) async {
     final router = GoRouter(routes: [
       GoRoute(path: '/', builder: (_, __) => const ActivityProgressScreen()),
       GoRoute(
@@ -57,7 +60,7 @@ void main() {
       activityProgressProvider.overrideWith((ref, range) async {
         if (fail) throw StateError('Unavailable');
         return ActivityProgressReport(
-            range, observations(reps: reps, weight: weight));
+            range, source ?? observations(reps: reps, weight: weight));
       }),
     ], child: MaterialApp.router(routerConfig: router)));
     await tester.pumpAndSettle();
@@ -130,5 +133,33 @@ void main() {
     await pump(tester, fail: true);
     expect(find.text('Unable to load exercise progress'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('separate set markers preserve their values and history labels',
+      (tester) async {
+    final source = ActivityObservation.fromWorkout(
+        progressInstance(actuals: [
+          ExerciseActual(
+              exerciseId: 'instructions',
+              slotId: 'bench',
+              mode: ExerciseMode.reps,
+              setResults: const [
+                ExerciseSetActual(reps: 8, weight: 50),
+                ExerciseSetActual(reps: 6, weight: 55),
+              ]),
+        ]),
+        version,
+        workoutName: 'Strength workout');
+    await pump(tester, source: source);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    final paint = find.byKey(const Key('progress-exercise-weight-lines'));
+    final painter =
+        tester.widget<CustomPaint>(paint).painter! as ProgressLineChartPainter;
+    expect(painter.series.single.values, [50, 55]);
+    expect(painter.markerPositions(tester.getSize(paint))['weight']!.toSet(),
+        hasLength(2));
+    expect(find.textContaining('Set 1: 8 reps / 50 lb'), findsOneWidget);
+    expect(find.textContaining('Set 2: 6 reps / 55 lb'), findsOneWidget);
   });
 }

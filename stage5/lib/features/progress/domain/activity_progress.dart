@@ -14,8 +14,8 @@ enum ActivityMetric {
   final String label;
 
   int? value(ActivityObservation observation) => switch (this) {
-        reps => observation.actual?.reps,
-        weight => observation.actual?.weight,
+        reps => observation.setResult?.reps ?? observation.actual?.reps,
+        weight => observation.setResult?.weight ?? observation.actual?.weight,
         duration => observation.actual?.durationSeconds,
       };
 }
@@ -28,6 +28,7 @@ class ActivityObservation {
     required this.workoutName,
     required this.programName,
     required this.actual,
+    this.setIndex,
   });
 
   final WorkoutInstance instance;
@@ -36,6 +37,14 @@ class ActivityObservation {
   final String workoutName;
   final String? programName;
   final ExerciseActual? actual;
+  final int? setIndex;
+  ExerciseSetActual? get setResult =>
+      setIndex == null ? null : actual!.setResults![setIndex!];
+  String get recordingLabel => setIndex == null
+      ? (actual?.reps != null
+          ? 'Legacy aggregate (individual sets not recorded)'
+          : '')
+      : 'Set ${setIndex! + 1}';
 
   DateTime get date => instance.completedAt!.toLocal();
   String get name => slot.exerciseName ?? slot.exerciseId;
@@ -75,14 +84,17 @@ class ActivityObservation {
           }
           actual.validateForBlock(block, slot: slot);
         }
-        observations.add(ActivityObservation(
-          instance: instance,
-          slot: slot,
-          block: block,
-          workoutName: workoutName,
-          programName: programName,
-          actual: actual,
-        ));
+        for (var i = 0; i < (actual?.setResults?.length ?? 1); i++) {
+          observations.add(ActivityObservation(
+            instance: instance,
+            slot: slot,
+            block: block,
+            workoutName: workoutName,
+            programName: programName,
+            actual: actual,
+            setIndex: actual?.setResults == null ? null : i,
+          ));
+        }
       }
     }
     return observations;

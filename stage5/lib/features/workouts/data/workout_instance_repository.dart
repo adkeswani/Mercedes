@@ -1806,7 +1806,7 @@ class WorkoutInstanceRepository {
     Map<String, dynamic> data, {
     required String slotId,
   }) {
-    if (data['climbingType'] != null) {
+    if (data['climbingType'] != null || data['setResults'] != null) {
       return ExerciseActual.fromMap(data, slotId: slotId);
     }
     return ExerciseActual(
