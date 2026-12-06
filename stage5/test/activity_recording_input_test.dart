@@ -5,6 +5,77 @@ import 'package:stage5/features/workouts/domain/workout_block.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 
 void main() {
+  test(
+      '50 prescriptions and recorded rows pass; 51 and huge legacy fail safely',
+      () {
+    final slot = ExerciseSlot(
+        exerciseId: 'bench',
+        sortOrder: 0,
+        mode: ExerciseMode.reps,
+        sets: 50,
+        reps: 8,
+        weight: 0);
+    final block =
+        StandardExerciseBlock(blockId: 'b', sortOrder: 0, exercise: slot);
+    slot.validate();
+    final input = initialActivityInput(block, slot, null);
+    expect(input['setInputs'], hasLength(50));
+    final actual = activityActualFromInput(block, slot, input);
+    actual.validate();
+    expect(
+        ExerciseSetActual.decode(ExerciseSetActual.encode(actual.setResults!)),
+        hasLength(50));
+    expect(decodeActivityInput(encodeActivityInput(input))['setInputs'],
+        hasLength(50));
+    expect(activityIntegerError('50', label: 'Sets', minimum: 1, maximum: 50),
+        isNull);
+    expect(activityIntegerError('51', label: 'Sets', minimum: 1, maximum: 50),
+        contains('50'));
+    for (final count in [51, 1000000000]) {
+      final oversized = slot.copyWith(sets: count);
+      expect(oversized.validate, throwsArgumentError);
+      expect(
+          () => initialActivityInput(block, oversized, null),
+          throwsA(isA<FormatException>().having((e) => e.message,
+              'actionable message', contains('Ask the trainer'))));
+      final legacy = ExerciseActual(
+          exerciseId: 'bench',
+          mode: ExerciseMode.reps,
+          sets: count,
+          reps: 8,
+          weight: 0);
+      legacy.validateForBlock(block, slot: oversized);
+      expect(
+          initialActivityInput(block, oversized, legacy)['setInputs'], isNull);
+      expect(ExerciseActual.fromMap(legacy.toMap(), slotId: slot.slotId).sets,
+          count);
+    }
+    final oversizedRows = {
+      'setInputs': List.generate(51, (_) => {'reps': '8', 'weight': '0'})
+    };
+    expect(() => activityActualFromInput(block, slot, oversizedRows),
+        throwsFormatException);
+    expect(() => encodeActivityInput(oversizedRows), throwsFormatException);
+    expect(
+        () => decodeActivityInput(
+            {'setInputs': List.filled(51, '8:0').join('|')}),
+        throwsFormatException);
+    expect(
+        () => ExerciseSetActual.encode(
+            List.filled(51, const ExerciseSetActual(reps: 8, weight: 0))),
+        throwsFormatException);
+    expect(() => ExerciseSetActual.decode(List.filled(51, '8:0').join('|')),
+        throwsFormatException);
+    expect(
+        () => ExerciseActual(
+                exerciseId: 'bench',
+                mode: ExerciseMode.reps,
+                setResults: List.filled(
+                    51, const ExerciseSetActual(reps: 8, weight: 0)))
+            .validate(),
+        throwsFormatException);
+  });
+
   ExerciseSlot slot({int? reps, int? weight}) => ExerciseSlot(
       exerciseId: 'bench',
       slotId: 'bench-slot',

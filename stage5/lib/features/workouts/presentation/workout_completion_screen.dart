@@ -272,6 +272,7 @@ class _WorkoutCompletionScreenState
       } else {
         for (final slot in block.slots) {
           final input = draft?.slotInputs[slot.slotId];
+          if (input != null) validateActivityInputSetCount(input);
           inputs[slot.slotId] =
               input ?? initialActivityInput(block, slot, _actuals[slot.slotId]);
         }
@@ -1159,6 +1160,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
       final input = widget.initialInput ??
           initialActivityInput(widget.block, slot, actual);
       final rows = input['setInputs'] as List?;
+      validateActivityInputSetCount(input);
       _legacyDraft = rows == null || input['legacyAggregate'] == true;
       for (final row in rows ??
           [
@@ -1496,14 +1498,19 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
           ]),
         ),
       TextButton.icon(
-        onPressed: () {
-          setState(() => _setControllers
-              .add((TextEditingController(), TextEditingController())));
-          _emitActual();
-        },
+        onPressed: _setControllers.length >= maxSetsPerExercise
+            ? null
+            : () {
+                setState(() => _setControllers
+                    .add((TextEditingController(), TextEditingController())));
+                _emitActual();
+              },
         icon: const Icon(Icons.add),
         label: const Text('Add set'),
       ),
+      if (_setControllers.length >= maxSetsPerExercise)
+        const Text(
+            'Maximum 50 sets per exercise. Remove a set to add another.'),
     ]);
   }
 }

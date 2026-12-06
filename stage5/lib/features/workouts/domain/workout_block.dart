@@ -4,6 +4,15 @@ import 'package:stage5/features/workouts/domain/climbing_video.dart';
 
 const maxWorkoutBlocksPerVersion = 50;
 const maxExerciseSlotsPerWorkoutVersion = 50;
+const maxSetsPerExercise = 50;
+
+void validateSetRowCount(int count) {
+  if (count > maxSetsPerExercise) {
+    throw const FormatException(
+        'An exercise supports at most 50 sets. Ask the trainer to reduce the '
+        'prescription to 50 or fewer sets, or correct the saved set rows.');
+  }
+}
 
 enum WorkoutBlockType {
   standardExercise,
@@ -108,8 +117,8 @@ class ExerciseSlot {
     if (sortOrder < 0) {
       throw ArgumentError('sortOrder must be >= 0');
     }
-    if (sets != null && sets! < 1) {
-      throw ArgumentError('sets must be >= 1 when provided');
+    if (sets != null && (sets! < 1 || sets! > maxSetsPerExercise)) {
+      throw ArgumentError('sets must be between 1 and 50 when provided');
     }
     if (reps != null && reps! < 1) {
       throw ArgumentError('reps must be >= 1 when provided');

@@ -38,6 +38,57 @@ class _Templates extends WorkoutTemplateRepository {
 }
 
 void main() {
+  test('same-time same-slot completions keep the exact recorded set sequence',
+      () async {
+    final db = FakeFirebaseFirestore();
+    final date = DateTime(2026, 11, 6);
+    for (final id in ['b', 'a', 'c']) {
+      await db.collection('workoutInstances').doc(id).set({
+        'programId': 'authorization-container',
+        'programVersion': 0,
+        'athleteId': 'athlete',
+        'workoutTemplateId': 'template',
+        'workoutTemplateVersion': 1,
+        'scheduledDate': '2026-11-06',
+        'assignedBy': 'trainer',
+        'assignedAt': Timestamp.fromDate(date),
+        'status': 'completed',
+        'workoutType': 'fullBody',
+        'completedAt': Timestamp.fromDate(
+            id == 'c' ? date.add(const Duration(days: 1)) : date),
+        'createdAt': Timestamp.fromDate(date),
+        'updatedAt': Timestamp.fromDate(date),
+        'actualsBySlot': {
+          'activity': {
+            'exerciseId': 'instructions',
+            'slotId': 'activity',
+            'mode': 'reps',
+            'setResults':
+                List.generate(50, (i) => '${50 - i}:${i * 5}').join('|'),
+          },
+        },
+      });
+    }
+    final repository = ActivityProgressRepository(
+        instances: WorkoutInstanceRepository(firestore: db),
+        templates: _Templates(db),
+        programs: ProgramRepository(firestore: db));
+    final report = await repository.load(
+        athleteId: 'athlete',
+        range: ProgressPreset.month.range(DateTime(2026, 11, 7)));
+    expect(
+        report.observations.map((o) => (
+              o.instance.id,
+              o.setIndex,
+              o.setResult!.reps,
+              o.setResult!.weight
+            )),
+        [
+          for (final id in ['a', 'b', 'c'])
+            for (var i = 0; i < 50; i++) (id, i, 50 - i, i * 5)
+        ]);
+  });
+
   test(
       'pages all workout categories, isolates athletes and caches pinned versions',
       () async {

@@ -85,6 +85,35 @@ void main() {
         isNull);
   });
 
+  test('drafts accept fifty set rows and reject fifty-one before decoding', () {
+    final accepted = draft().copyWith(slotInputs: {
+      'slot-1': {
+        'setInputs': List.generate(50, (_) => {'reps': '', 'weight': ''})
+      }
+    });
+    accepted.validate();
+    expect(
+        WorkoutCompletionDraft.fromMap(accepted.toMap())
+            .slotInputs['slot-1']!['setInputs'],
+        hasLength(50));
+    expect(
+        () => draft().copyWith(slotInputs: {
+              'slot-1': {
+                'setInputs':
+                    List.generate(51, (_) => {'reps': '', 'weight': ''})
+              }
+            }).validate(),
+        throwsFormatException);
+    expect(
+        () => WorkoutCompletionDraft.fromMap({
+              ...accepted.toMap(),
+              'slotInputs': {
+                'slot-1': {'setInputs': List.filled(51, ':').join('|')}
+              }
+            }),
+        throwsFormatException);
+  });
+
   test('rejects incomplete and invalid source workout pins', () {
     for (final pin in [
       {'workoutTemplateId': 'workout'},

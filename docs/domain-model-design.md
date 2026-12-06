@@ -639,14 +639,18 @@ deletion/anonymization plus explicit relationship/history handling.
 - Strength/reps activities (including each non-climbing circuit slot) record
   separate reps and pounds for every set. Entry starts with the prescribed
   slot set count (one if unspecified); athletes can add/remove rows. Completion
-  requires at least one set and validates every row. Timed, AMRAP, and climbing
+  requires one through fifty sets and validates every row. New or modified
+  prescriptions and raw set drafts also enforce fifty sets per exercise,
+  independently of the fifty-slot workout limit. Oversized legacy prescriptions
+  produce an actionable error before expanding rows; existing legacy aggregate
+  actuals remain readable. Timed, AMRAP, and climbing
   recording and optional climbing instructions are unchanged.
 - `ExerciseActual.setResults` is an immutable ordered list of
   `ExerciseSetActual(reps, weight)`. Firestore serializes it as a canonical
   scalar, e.g. `8:50|6:55`, with aggregate `sets/reps/weight` absent or null.
   A single full-string rules regex validates all sets, including the last,
-  without extra lookups or nested unrolling: there is no artificial set-count
-  cap, and the existing fifty-slot immutable validation-snapshot authorization
+  without extra lookups or nested unrolling, enforcing the fifty-set cap.
+  The existing fifty-slot immutable validation-snapshot authorization
   remains intact. Numbers use at most 15 digits for exact web/native integer
   interoperability; normal Firestore document-size limits still apply.
 - Raw `setInputs` draft rows retain blanks and invalid edits locally and on the

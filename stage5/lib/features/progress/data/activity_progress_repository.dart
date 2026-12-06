@@ -71,7 +71,10 @@ class ActivityProgressRepository {
       final time = a.date.compareTo(b.date);
       if (time != 0) return time;
       final instance = a.instance.id.compareTo(b.instance.id);
-      return instance != 0 ? instance : a.slot.slotId.compareTo(b.slot.slotId);
+      if (instance != 0) return instance;
+      final slot = a.slot.slotId.compareTo(b.slot.slotId);
+      if (slot != 0) return slot;
+      return (a.setIndex ?? -1).compareTo(b.setIndex ?? -1);
     });
     return ActivityProgressReport(range, observations);
   }

@@ -25,6 +25,13 @@ It also attempts to auto-accept Android SDK licenses and runs `flutter doctor -v
 
 ## Repository governance
 
+Strength/reps exercises support at most **50 prescribed or individually
+recorded sets per exercise**, independently of the **50 exercise slots per
+workout** limit. Set entry and saved drafts enforce the same cap. Oversized
+legacy prescriptions require the trainer to correct the prescription before
+starting set entry; they are never silently truncated. Existing legacy
+aggregate actuals remain readable without inventing individual set outcomes.
+
 - Project license: `LICENSE`
 - Third-party notices: `THIRD_PARTY_NOTICES.md`
 - Copilot repo instructions: `.github/copilot-instructions.md`

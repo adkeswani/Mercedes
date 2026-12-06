@@ -816,7 +816,8 @@ service cloud.firestore {
 
     function validNumericPrescription(prescription) {
       return (prescription.get('sets', null) == null
-              || (prescription.sets is int && prescription.sets >= 1))
+              || (prescription.sets is int && prescription.sets >= 1
+                  && prescription.sets <= 50))
              && (prescription.get('reps', null) == null
                  || (prescription.reps is int && prescription.reps >= 1))
              && (prescription.get('weight', null) == null
@@ -1164,7 +1165,7 @@ service cloud.firestore {
     // the final set without consuming the fifty-slot snapshot lookup budget.
     function validRecordedSets(data) {
       return data.setResults is string
-             && data.setResults.matches('^[1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14})([|][1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14}))*$')
+             && data.setResults.matches('^[1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14})([|][1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14})){0,49}$')
              && data.mode == 'reps'
              && data.get('sets', null) == null
              && data.get('reps', null) == null
@@ -1181,7 +1182,7 @@ service cloud.firestore {
       return !('setResults' in data)
              && (!('setInputs' in data)
                  || (data.setInputs is string
-                     && data.setInputs.matches("^(([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*:([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*([|]([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*:([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*)*)?$")));
+                     && data.setInputs.matches("^(([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*:([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*([|]([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*:([A-Za-z0-9_.!~*'()-]|%[0-9A-F]{2})*){0,49})?$")));
     }
 
     function validClimbingResultForBlock(rawBlock, rawData, draft, sharded, prescription) {
@@ -1191,7 +1192,7 @@ service cloud.firestore {
                  || (block.type in ['standardExercise', 'circuit']
                      && prescription.mode == 'reps'))
              && (!draft || validSetDraft(data))
-             && ((block.type in ['climbingCircuit', 'freeClimbing'])
+             && (((block.type in ['climbingCircuit', 'freeClimbing'])
                 && data.climbingType == block.type
                 && validClimbingNote(data)
                 && (!draft || (data.keys().hasOnly([
@@ -1211,7 +1212,7 @@ service cloud.firestore {
                 && !('climbingType' in data) && !('rpe' in data)
                 && !('circuitRows' in data) && !('freeRows' in data) && !('rowIds' in data)
                 && (draft || (data.mode == prescription.mode
-                    && validActivityNumbers(block, prescription, data))));
+                    && validActivityNumbers(block, prescription, data)))));
     }
 
     function validOlderSetResult(instance, version, data) {

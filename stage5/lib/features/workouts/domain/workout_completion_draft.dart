@@ -193,6 +193,7 @@ class WorkoutCompletionDraft {
         }
       }
       if (entry.value.containsKey('setInputs')) {
+        validateActivityInputSetCount(entry.value);
         final rows = entry.value['setInputs'];
         if (rows is! List ||
             rows.any((row) =>

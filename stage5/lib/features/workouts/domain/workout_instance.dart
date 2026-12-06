@@ -309,6 +309,7 @@ class ExerciseSetActual {
   }
 
   static String encode(List<ExerciseSetActual> sets) {
+    validateSetRowCount(sets.length);
     for (final set in sets) {
       set.validate();
     }
@@ -317,7 +318,7 @@ class ExerciseSetActual {
 
   static List<ExerciseSetActual> decode(Object encoded) {
     if (encoded is! String ||
-        RegExp(r'^[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14})(?:\|[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14}))*$')
+        RegExp(r'^[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14})(?:\|[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14})){0,49}$')
                 .firstMatch(encoded)
                 ?.end !=
             encoded.length) {
@@ -520,6 +521,7 @@ class ExerciseActual {
       throw ArgumentError('exerciseId cannot be empty');
     }
     if (setResults != null) {
+      validateSetRowCount(setResults!.length);
       if (setResults!.isEmpty ||
           mode != ExerciseMode.reps ||
           climbingType != null ||

@@ -199,6 +199,26 @@ describe('fifty exercise slots', () => {
       .set({kind: 'ready', index: 49}));
   });
 
+  it('caps numeric prescriptions at fifty sets per exercise independently of slots', async () => {
+    const data = manifest();
+    data.slots[49].prescription = {...data.slots[49].prescription, sets: 50};
+    const state = await authoring(data);
+    const last = state.ref.collection('exerciseSlots').doc('slot-49');
+    await assertSucceeds(last.set(data.slots[49]));
+    for (const sets of [51, 1000000000, 0, 1.5, '50']) {
+      const slot = {...data.slots[49],
+        prescription: {...data.slots[49].prescription, sets}};
+      await testEnv.withSecurityRulesDisabled(async ctx => {
+        const db = ctx.firestore();
+        await db.doc(last.path).delete();
+        await db.doc(state.ref.path).set({
+          ...data, slots: [...data.slots.slice(0, 49), slot],
+        });
+      });
+      await assertFails(last.set(slot));
+    }
+  });
+
   it('rejects fifty-one and invalid manifest content beyond slot nine', async () => {
     const state = await authoring();
     await assertFails(state.ref.collection('exerciseSlots').doc('slot-49')
@@ -280,6 +300,8 @@ describe('fifty exercise slots', () => {
     const ref = await snapshot(state);
     const last = ref.collection('inputs').doc('slot-49');
     const value = {exerciseId: 'exercise', slotOrder: 49, mode: 'reps'};
+    await assertFails(last.set({slotOrder: 49, value: {...value,
+      setResults: Array(51).fill('8:50').join('|')}}));
     for (const setResults of ['8:50|0:55', '8:50|6:-1', '8:50|6:2.5',
       `${Array(30).fill('8:50').join('|')}|0:55`,
       '8:50|6:55|', '8:50\n', '', ['8:50'], {reps: 8, weight: 50}]) {
@@ -292,7 +314,7 @@ describe('fifty exercise slots', () => {
     for (let i = 0; i < 50; i++) {
       await assertSucceeds(ref.collection('inputs').doc(`slot-${i}`).set({
         slotOrder: i, value: {exerciseId: 'exercise', slotOrder: i,
-          mode: 'reps', setResults: Array.from({length: 30}, (_, j) =>
+          mode: 'reps', setResults: Array.from({length: 50}, (_, j) =>
             `${8 + j}:${50 + j}`).join('|')},
       }));
       await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
@@ -304,21 +326,37 @@ describe('fifty exercise slots', () => {
     const state = await seedRecording();
     const ref = await snapshot(state, 'draft');
     const last = ref.collection('inputs').doc('slot-49');
-    await assertSucceeds(last.set({slotOrder: 49, value: {
-      setInputs: '8:50|:6%3A%7C%25%20lb',
+    await assertSucceeds(ref.collection('inputs').doc('slot-48').set({slotOrder: 48, value: {
+      setInputs: Array(50).fill(':').join('|'),
+    }}));
+    await assertFails(last.set({slotOrder: 49, value: {
+      setInputs: Array(51).fill(':').join('|'),
     }}));
     for (const setInputs of ['8:50|6', '8:50|6:%ZZ', [{reps: '8', weight: '50'}]]) {
       await assertFails(last.set({slotOrder: 49, value: {setInputs}}));
     }
+    await assertSucceeds(last.set({slotOrder: 49, value: {
+      setInputs: '8:50|:6%3A%7C%25%20lb',
+    }}));
     for (const type of ['timedInterval', 'amrap', 'climbingRoute', 'climbingCircuit', 'freeClimbing']) {
       await testEnv.withSecurityRulesDisabled(async ctx => {
         const data = manifest();
-        data.blocks[49].type = type;
+        data.blocks[47].type = type;
         await ctx.firestore().doc('workoutTemplates/fifty/workoutTemplateVersions/1')
           .set({...data, publishState: 'published'});
       });
-      await assertFails(last.set({slotOrder: 49, value: {setInputs: '8:50'}}));
+      await assertFails(ref.collection('inputs').doc('slot-47')
+        .set({slotOrder: 47, value: {setInputs: '8:50'}}));
     }
+  });
+
+  it('preserves legacy aggregate actuals exceeding fifty without fabricating sets', async () => {
+    const state = await seedRecording();
+    const ref = await snapshot(state);
+    await assertSucceeds(ref.collection('inputs').doc('slot-49').set({
+      slotOrder: 49, value: {exerciseId: 'exercise', slotOrder: 49,
+        mode: 'reps', sets: 100, reps: 8, weight: 50},
+    }));
   });
 
   it('cleans fifty draft children and receipts before a version number can be reused', async () => {

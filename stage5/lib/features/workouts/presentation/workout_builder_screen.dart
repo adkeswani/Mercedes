@@ -235,7 +235,8 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     if (slotCount >= maxExercisePrescriptionsPerWorkoutVersion) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('A workout supports up to 50 exercises')),
+          const SnackBar(
+              content: Text('A workout supports up to 50 exercises')),
         );
       }
       return;
@@ -704,8 +705,10 @@ class _PrescriptionEditorState extends State<_PrescriptionEditor> {
       (_repsController.text, 'Reps', 1),
       (_weightController.text, 'Weight (lb)', 0),
     ]) {
-      final error =
-          activityIntegerError(field.$1, label: field.$2, minimum: field.$3);
+      final error = activityIntegerError(field.$1,
+          label: field.$2,
+          minimum: field.$3,
+          maximum: field.$2 == 'Sets' ? maxSetsPerExercise : null);
       if (error != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error)));

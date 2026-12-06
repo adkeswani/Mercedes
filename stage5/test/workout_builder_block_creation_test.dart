@@ -145,8 +145,14 @@ void main() {
     await tester.tap(find.text('Push-up'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextField, 'Sets'), '3');
+    await tester.enterText(find.widgetWithText(TextField, 'Sets'), '51');
     await tester.enterText(find.widgetWithText(TextField, 'Reps'), '12');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sets must be 50 or fewer.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Save'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Sets'), '50');
     await tester.pump();
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));

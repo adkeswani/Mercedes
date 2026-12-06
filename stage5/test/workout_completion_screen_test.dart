@@ -81,6 +81,59 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
+  Future<void> changePrescribedSets(int sets) async {
+    await _seedWorkoutWithExercises(firestore);
+    final version = firestore
+        .collection('workoutTemplates')
+        .doc('workout-2')
+        .collection('workoutTemplateVersions')
+        .doc('1');
+    final data = (await version.get()).data()!;
+    final slots = data['slots'] as List;
+    (slots.first as Map)['prescription']['sets'] = sets;
+    await version.update({'slots': slots});
+  }
+
+  testWidgets('fifty set rows disable add until a row is removed',
+      (tester) async {
+    await changePrescribedSets(50);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('set-reps-slot-pushup-49')), findsOneWidget);
+    final add = find
+        .ancestor(
+            of: find.text('Add set'),
+            matching: find.byWidgetPredicate((widget) => widget is TextButton))
+        .first;
+    expect(tester.widget<TextButton>(add).onPressed, isNull);
+    expect(find.textContaining('Maximum 50 sets per exercise'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Remove set 50'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove set 50'));
+    await tester.pump();
+    expect(tester.widget<TextButton>(add).onPressed, isNotNull);
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tester.tap(add);
+    await tester.pump();
+    expect(tester.widget<TextButton>(add).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'huge legacy prescription displays actionable error before row expansion',
+      (tester) async {
+    await changePrescribedSets(1000000000);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ask the trainer to reduce'), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-reps-slot-pushup-0')), findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(localStore.value, isNull);
+  });
+
   testWidgets('stale device progress requires confirmation before discarding',
       (tester) async {
     final versions = firestore
