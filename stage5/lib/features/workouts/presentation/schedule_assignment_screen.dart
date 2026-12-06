@@ -829,12 +829,15 @@ class _ScheduleAssignmentScreenState
 
   Widget _buildFixedAthleteTile(String athleteId) {
     if (!_athleteNames.containsKey(athleteId)) {
-      _athleteNames[athleteId] = athleteId;
+      _athleteNames[athleteId] = 'Loading athlete…';
       ref.read(userProfileRepositoryProvider).getUserProfile(athleteId).then((
         profile,
       ) {
-        if (profile != null && mounted) {
-          setState(() => _athleteNames[athleteId] = profile.displayName);
+        if (mounted) {
+          setState(() {
+            _athleteNames[athleteId] =
+                profile?.displayName ?? 'Athlete unavailable';
+          });
         }
       });
     }
@@ -856,10 +859,12 @@ class _ScheduleAssignmentScreenState
     final profileRepo = ref.read(userProfileRepositoryProvider);
     for (final id in athleteIds) {
       if (!_athleteNames.containsKey(id)) {
-        _athleteNames[id] = id;
+        _athleteNames[id] = 'Loading athlete…';
         profileRepo.getUserProfile(id).then((profile) {
-          if (profile != null && mounted) {
-            setState(() => _athleteNames[id] = profile.displayName);
+          if (mounted) {
+            setState(() {
+              _athleteNames[id] = profile?.displayName ?? 'Athlete unavailable';
+            });
           }
         });
       }

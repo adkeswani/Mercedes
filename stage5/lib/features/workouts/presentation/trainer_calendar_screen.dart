@@ -111,10 +111,12 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
     for (final e in enrollments) {
       final id = e.athleteId as String;
       if (!_athleteNames.containsKey(id)) {
-        _athleteNames[id] = id;
+        _athleteNames[id] = 'Loading athlete…';
         profileRepo.getUserProfile(id).then((profile) {
-          if (profile != null && mounted) {
-            setState(() => _athleteNames[id] = profile.displayName);
+          if (mounted) {
+            setState(() {
+              _athleteNames[id] = profile?.displayName ?? 'Athlete unavailable';
+            });
           }
         });
       }
