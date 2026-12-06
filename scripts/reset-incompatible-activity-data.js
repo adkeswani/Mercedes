@@ -119,6 +119,42 @@ async function descendants(ref) {
   return documents;
 }
 
+function completionSnapshotResults(instance, children, pinned) {
+  const data = instance.data();
+  const fail = () => { throw new StateError(`Missing or corrupt completion snapshot for ${instance.id}`); };
+  if (!pinned || typeof data.actualSnapshotId !== "string" ||
+      !data.actualSnapshotId || data.actualSnapshotId.includes("/")) fail();
+  const path = `${instance.ref.path}/validationSnapshots/${data.actualSnapshotId}`;
+  const header = children.find((doc) => doc.ref.path === path)?.data();
+  if (!header || header.kind !== "completion" ||
+      header.athleteId !== data.athleteId ||
+      header.workoutTemplateId !== data.workoutTemplateId ||
+      header.workoutTemplateVersion !== data.workoutTemplateVersion ||
+      pinned.version.storageFormat !== "typedWorkoutBlocksV1" ||
+      header.slotCount !== pinned.version.slotCount ||
+      !Number.isSafeInteger(header.slotCount) || header.slotCount <= 9 || header.slotCount > 50 ||
+      !Array.isArray(header.slotIds) ||
+      header.slotIds.some((id) => typeof id !== "string" || !id || id.includes("/")) ||
+      new Set(header.slotIds).size !== header.slotIds.length ||
+      !Array.isArray(data.actualSlotIds) ||
+      JSON.stringify(header.slotIds) !== JSON.stringify(data.actualSlotIds) ||
+      !Array.isArray(pinned.version.slots) ||
+      pinned.version.slots.length !== header.slotCount ||
+      !children.some((doc) => doc.ref.path === `${path}/checks/${header.slotCount - 1}` &&
+        doc.data().index === header.slotCount - 1)) fail();
+  const results = header.slotIds.map((id) => {
+    const slot = pinned.version.slots.find((slot) => slot.slotId === id);
+    const input = children.find((doc) => doc.ref.path === `${path}/inputs/${id}`)?.data();
+    if (!slot || !input || input.slotOrder !== slot.slotOrder ||
+        !input.value || Object.getPrototypeOf(input.value) !== Object.prototype ||
+        input.value.exerciseId !== slot.exerciseId ||
+        input.value.slotOrder !== slot.slotOrder) fail();
+    return { id, data: input.value };
+  });
+  if (incompatibleCompletion({}, pinned.version, results, pinned.slots)) fail();
+  return results;
+}
+
 async function inventory(db) {
   const updates = [];
   const deletes = [];
@@ -148,8 +184,11 @@ async function inventory(db) {
     const data = instance.data();
     const pinned = versions.get(`${data.workoutTemplateId}/${data.workoutTemplateVersion}`);
     const children = await descendants(instance.ref);
-    const results = children.filter((d) => d.ref.parent.id === "slotResults")
-      .map((d) => ({ id: d.id, data: d.data() }));
+    const results = data.status === "completed" &&
+      data.actualsStorageFormat === "validatedSnapshotV1"
+      ? completionSnapshotResults(instance, children, pinned)
+      : children.filter((d) => d.ref.parent.id === "slotResults")
+        .map((d) => ({ id: d.id, data: d.data() }));
     if (!pinned) {
       if (results.some((r) => clearIncompatiblePrescriptions(r.data).changed) ||
           clearIncompatiblePrescriptions(data.actuals ?? data.actualsBySlot ?? {}).changed) {

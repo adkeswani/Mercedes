@@ -166,6 +166,16 @@ describe('fifty exercise slots', () => {
     slotOrder: i, value: {exerciseId: 'exercise', slotOrder: i, mode: 'reps', reps: i + 1, weight: 0},
   });
 
+  async function saveSnapshotRow(state, child, rowId, order, checkIndex = order) {
+    const batch = state.db.batch();
+    batch.set(child.collection('climbs').doc(rowId), {
+      rowId, gradingSystem: 'vScale', grade: 'V2', attempts: '',
+      sent: false, notes: '', order,
+    });
+    batch.set(child.collection('rowChecks').doc(`${checkIndex}`), {index: checkIndex, rowId});
+    return batch.commit();
+  }
+
   async function finish(state, ref) {
     return state.instance.update({
       status: 'completed', completedAt: serverTimestamp(), updatedAt: serverTimestamp(),
@@ -346,7 +356,41 @@ describe('fifty exercise slots', () => {
     await assertFails(ref.collection('inputs').doc('slot-49').update({value: {reps: 'wrong'}}));
   });
 
-  it('checks all fifty climbing draft children and freezes free-climb rows in their generation', async () => {
+  it('cannot legacy-complete fifty slots with the required reps result only at index 49', async () => {
+    const data = manifest();
+    for (let i = 0; i < 49; i++) data.slots[i].prescription = {mode: 'time', durationSeconds: 30} as any;
+    const state = await seedRecording(data);
+    await assertFails(state.instance.update({
+      status: 'completed', completedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      rpe: 6, durationMinutes: 45, actualsStorageFormat: 'slotResultsSubcollection',
+      actualSlotIds: [],
+    }));
+    const ref = await snapshot(state, 'completion', ['slot-49']);
+    for (let i = 0; i < 49; i++) {
+      await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
+    }
+    await assertFails(ref.collection('checks').doc('49').set({index: 49}));
+    await assertSucceeds(ref.collection('inputs').doc('slot-49').set(result(49)));
+    await assertSucceeds(ref.collection('checks').doc('49').set({index: 49}));
+    await assertSucceeds(state.instance.update({
+      status: 'completed', completedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      rpe: 6, durationMinutes: 45, actualsStorageFormat: 'validatedSnapshotV1',
+      actualSlotIds: ['slot-49'], actualSnapshotId: ref.id,
+    }));
+  });
+
+  it('retains legacy completion for a pinned workout with nine slots', async () => {
+    const data = manifest(9);
+    for (let i = 0; i < 9; i++) data.slots[i].prescription = {mode: 'time', durationSeconds: 30} as any;
+    const state = await seedRecording(data);
+    await assertSucceeds(state.instance.update({
+      status: 'completed', completedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      rpe: 6, durationMinutes: 45, actualsStorageFormat: 'slotResultsSubcollection',
+      actualSlotIds: [],
+    }));
+  });
+
+  it.each([1, 20])('checks all fifty climbing draft children and seals only %i complete ordered rows', async rowCount => {
     const data = manifest();
     data.climbingSlotIds = data.slotIds;
     data.blocks.forEach(b => { b.type = 'climbingCircuit'; b['rowIds'] = ['row']; });
@@ -370,12 +414,19 @@ describe('fifty exercise slots', () => {
     const child = ref.collection('inputs').doc('slot-49');
     await assertSucceeds(child.set({slotOrder: 49, value: {
       climbingType: 'freeClimbing', notes: '', rpe: 6,
-      rowsStorageFormat: 'climbDocumentsV1', rowCount: 1,
+      rowsStorageFormat: 'climbDocumentsV1', rowCount,
     }}));
-    await assertSucceeds(child.collection('climbs').doc('climb').set({
-      rowId: 'climb', gradingSystem: 'vScale', grade: 'V2', attempts: '',
-      sent: false, notes: '', order: 0,
-    }));
+    await assertFails(ref.collection('checks').doc('49').set({index: 49}));
+    await assertFails(child.collection('rowChecks').doc('0').set({index: 0, rowId: 'missing'}));
+    await assertFails(saveSnapshotRow(state, child, 'out-of-order', 1));
+    await assertFails(saveSnapshotRow(state, child, 'misordered', 1, 0));
+    await assertSucceeds(saveSnapshotRow(state, child, 'climb-0', 0));
+    await assertFails(saveSnapshotRow(state, child, 'duplicate-order', 0));
+    await assertFails(child.collection('rowChecks').doc('1').set({index: 1, rowId: 'climb-0'}));
+    if (rowCount > 1) await assertFails(ref.collection('checks').doc('49').set({index: 49}));
+    for (let i = 1; i < rowCount; i++) {
+      await assertSucceeds(saveSnapshotRow(state, child, `climb-${i}`, i));
+    }
     await assertSucceeds(ref.collection('checks').doc('49').set({index: 49}));
     await assertFails(child.collection('climbs').doc('late-climb').set({
       rowId: 'late-climb', gradingSystem: 'vScale', grade: 'V2', attempts: '',

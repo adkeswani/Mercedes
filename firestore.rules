@@ -1663,16 +1663,19 @@ service cloud.firestore {
 
     function hasRequiredClimbingResults(instanceId, data) {
       let path = /databases/$(database)/documents/workoutTemplates/$(resource.data.workoutTemplateId)/workoutTemplateVersions/$(resource.data.workoutTemplateVersion);
+      let version = exists(path) ? get(path).data : {};
       // Mandatory immutable slot children enforce this manifest for both new
       // types. Legacy versions predate them and retain their completion rules.
       return data.get('actualsStorageFormat', '') == 'validatedSnapshotV1'
              ? hasSealedSnapshot(instanceId, data.actualSnapshotId, 'completion', data.actualSlotIds)
              : !exists(path)
-             || (hasRequiredActivityResults(get(path).data, data)
-                && (!('climbingSlotIds' in get(path).data)
-                    || get(path).data.climbingSlotIds.size() == 0
-                    || (data.get('actualsStorageFormat', '') == 'slotResultsSubcollection'
-                        && data.get('actualSlotIds', []).hasAll(get(path).data.climbingSlotIds))));
+             || ((version.get('storageFormat', '') != 'typedWorkoutBlocksV1'
+                  || version.get('slotCount', 0) <= 9)
+                 && hasRequiredActivityResults(version, data)
+                 && (!('climbingSlotIds' in version)
+                     || version.climbingSlotIds.size() == 0
+                     || (data.get('actualsStorageFormat', '') == 'slotResultsSubcollection'
+                         && data.get('actualSlotIds', []).hasAll(version.climbingSlotIds))));
     }
 
     function isOwnerSchedulingUpdate() {
@@ -1931,10 +1934,29 @@ service cloud.firestore {
              && data.index is int && data.index >= 0 && data.index < head.slotCount
              && (data.index == 0 || exists(/$(path)/checks/$(string(data.index - 1))))
              && (head.slotIds.hasAny([slot.slotId])
-                 ? exists(/$(path)/inputs/$(slot.slotId))
+                 ? (exists(/$(path)/inputs/$(slot.slotId))
+                    && (head.kind != 'draft' || block.type != 'freeClimbing'
+                        || get(/$(path)/inputs/$(slot.slotId)).data.value.rowCount == 0
+                        || exists(/$(path)/inputs/$(slot.slotId)/rowChecks/$(string(get(/$(path)/inputs/$(slot.slotId)).data.value.rowCount - 1)))))
                  : (head.kind == 'draft'
                     || (!(block.type in ['climbingCircuit', 'freeClimbing'])
                         && !(block.type in ['standardExercise', 'circuit'] && slot.prescription.mode == 'reps'))));
+    }
+
+    function validSnapshotRowCheck(instanceId, snapshotId, slotId, data) {
+      // Immutable order receipts and rows are paired atomically. The predecessor
+      // chain proves completeness without reading every climb at slot sealing.
+      let path = /databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId);
+      let head = snapshotHeader(instanceId, snapshotId);
+      let input = get(path).data;
+      let row = getAfter(/$(path)/climbs/$(data.rowId)).data;
+      return head.athleteId == request.auth.uid && head.kind == 'draft'
+             && input.value.climbingType == 'freeClimbing'
+             && input.value.rowsStorageFormat == 'climbDocumentsV1'
+             && data.keys().hasOnly(['index', 'rowId'])
+             && data.index is int && data.index >= 0 && data.index < input.value.rowCount
+             && data.rowId is string && row.rowId == data.rowId && row.order == data.index
+             && (data.index == 0 || exists(/$(path)/rowChecks/$(string(data.index - 1))));
     }
 
     function hasSealedSnapshot(instanceId, snapshotId, kind, ids) {
@@ -2901,6 +2923,12 @@ service cloud.firestore {
           allow create: if isSignedIn()
                         && validSnapshotInput(instanceId, snapshotId, slotId, request.resource.data);
           allow update, delete: if false;
+          match /rowChecks/{index} {
+            allow read: if isSignedIn() && snapshotHeader(instanceId, snapshotId).athleteId == request.auth.uid;
+            allow create: if isSignedIn() && index == string(request.resource.data.index)
+                          && validSnapshotRowCheck(instanceId, snapshotId, slotId, request.resource.data);
+            allow update, delete: if false;
+          }
           match /climbs/{rowId} {
             allow read: if isSignedIn() && snapshotHeader(instanceId, snapshotId).athleteId == request.auth.uid;
             allow create: if isSignedIn()
@@ -2911,6 +2939,7 @@ service cloud.firestore {
                           && !exists(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/checks/$(string(get(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId)).data.slotOrder)))
                           && request.resource.data.order is int && request.resource.data.order >= 0
                           && request.resource.data.order < get(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId)).data.value.rowCount
+                          && getAfter(/databases/$(database)/documents/workoutInstances/$(instanceId)/validationSnapshots/$(snapshotId)/inputs/$(slotId)/rowChecks/$(string(request.resource.data.order))).data.rowId == rowId
                           && request.resource.data.keys().hasOnly(['rowId', 'gradingSystem', 'grade', 'attempts', 'sent', 'notes', 'order'])
                           && validFreeClimbingDraftRow(request.resource.data, rowId, request.resource.data.keys(), climbingGradePatterns());
             allow update, delete: if false;

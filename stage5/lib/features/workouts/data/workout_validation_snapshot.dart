@@ -80,13 +80,17 @@ class WorkoutValidationSnapshot {
           payload['rowCount'] = rows.length;
           await child.set({'slotOrder': index, 'value': payload});
           for (var order = 0; order < rows.length; order++) {
-            await child
-                .collection('climbs')
-                .doc(rows[order]['rowId'] as String)
-                .set({
+            final rowId = rows[order]['rowId'] as String;
+            final batch = firestore.batch();
+            batch.set(child.collection('climbs').doc(rowId), {
               ...Map<String, dynamic>.from(rows[order]),
               'order': order,
             });
+            batch.set(child.collection('rowChecks').doc('$order'), {
+              'index': order,
+              'rowId': rowId,
+            });
+            await batch.commit();
           }
         } else {
           await child.set({'slotOrder': index, 'value': payload});
@@ -128,7 +132,10 @@ class WorkoutValidationSnapshot {
           payload['climbingType'] == 'freeClimbing' &&
           payload['rowsStorageFormat'] == 'climbDocumentsV1') {
         final rows = await child.collection('climbs').orderBy('order').get();
-        if (rows.docs.length != payload['rowCount']) {
+        if (rows.docs.length != payload['rowCount'] ||
+            rows.docs.asMap().entries.any(
+                  (entry) => entry.value.data()['order'] != entry.key,
+                )) {
           throw StateError('Incomplete climbing draft rows');
         }
         payload

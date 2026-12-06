@@ -5,6 +5,7 @@ import 'package:stage5/features/workouts/data/workout_completion_draft_repositor
 import 'package:stage5/features/workouts/data/workout_draft_local_store_contract.dart';
 import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
 import 'package:stage5/features/workouts/data/workout_template_repository.dart';
+import 'package:stage5/features/workouts/data/workout_validation_snapshot.dart';
 import 'package:stage5/features/workouts/domain/climbing.dart';
 import 'package:stage5/features/workouts/domain/climbing_completion_input.dart';
 import 'package:stage5/features/workouts/domain/workout_completion_draft.dart';
@@ -307,6 +308,26 @@ void main() {
     expect(
       restored.draft!.slotInputs['slot-49']!['freeRows'],
       value.slotInputs['slot-49']!['freeRows'],
+    );
+    final instance = firestore.collection('workoutInstances').doc('instance');
+    final snapshotId =
+        (await instance.collection('completionDrafts').doc('current').get())
+            .data()!['inputSnapshotId'] as String;
+    final child = instance
+        .collection('validationSnapshots')
+        .doc(snapshotId)
+        .collection('inputs')
+        .doc('slot-49');
+    expect((await child.collection('rowChecks').get()).docs, hasLength(20));
+    await child.collection('climbs').doc('climb-19').update({'order': 18});
+    await expectLater(
+      WorkoutValidationSnapshot(firestore).read(instance, snapshotId),
+      throwsStateError,
+    );
+    await child.collection('climbs').doc('climb-19').delete();
+    await expectLater(
+      WorkoutValidationSnapshot(firestore).read(instance, snapshotId),
+      throwsStateError,
     );
   });
 

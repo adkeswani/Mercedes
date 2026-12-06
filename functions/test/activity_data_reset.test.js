@@ -166,3 +166,68 @@ test("stale snapshots cannot authorize a reset write", () => {
   assert.throws(() => unchanged({ updateTime: { isEqual: () => false } },
       { exists: true, updateTime: {} }), { name: "StateError" });
 });
+
+function snapshotHistory() {
+  const slots = Array.from({ length: 50 }, (_, index) => ({
+    slotId: `slot-${index}`, slotOrder: index, exerciseId: "exercise",
+    blockSortOrder: 0, prescription: { mode: "reps" },
+  }));
+  const path = "workoutInstances/safe/validationSnapshots/generation";
+  return {
+    "workoutTemplates/workout": { ownerId: "trainer" },
+    "workoutTemplates/workout/workoutTemplateVersions/1": {
+      storageFormat: "typedWorkoutBlocksV1", slotCount: 50,
+      blocks: [{ blockId: "strength", type: "standardExercise" }], slots,
+    },
+    "workoutInstances/safe": {
+      athleteId: "athlete", workoutTemplateId: "workout", workoutTemplateVersion: 1,
+      status: "completed", actualsStorageFormat: "validatedSnapshotV1",
+      actualSnapshotId: "generation", actualSlotIds: slots.map((s) => s.slotId),
+    },
+    [path]: {
+      kind: "completion", athleteId: "athlete", workoutTemplateId: "workout",
+      workoutTemplateVersion: 1, slotCount: 50, slotIds: slots.map((s) => s.slotId),
+    },
+    [`${path}/checks/49`]: { index: 49 },
+    ...Object.fromEntries(slots.map((s) => [`${path}/inputs/${s.slotId}`, {
+      slotOrder: s.slotOrder, value: {
+        exerciseId: s.exerciseId, slotOrder: s.slotOrder, mode: "reps", reps: 8, weight: 0,
+      },
+    }])),
+  };
+}
+
+test("inventory/apply retains valid fifty-slot completion stored exclusively in a snapshot", async () => {
+  const db = memoryDatabase(snapshotHistory());
+  const plan = await inventory(db);
+  assert.equal(plan.updates.length, 0);
+  assert.equal(plan.deletes.length, 0);
+  await applyInventory(db, plan);
+  assert.equal(db.records.has("workoutInstances/safe"), true);
+  assert.equal(db.records.has("workoutInstances/safe/validationSnapshots/generation/inputs/slot-49"), true);
+});
+
+test("missing/corrupt completion snapshots abort inventory without legacy fallback", async () => {
+  const path = "workoutInstances/safe/validationSnapshots/generation";
+  const mutations = [
+    (records) => { delete records[path]; },
+    (records) => { delete records[`${path}/inputs/slot-49`]; },
+    (records) => { delete records[`${path}/checks/49`]; },
+    (records) => { records[path].athleteId = "other"; },
+    (records) => { records[path].slotIds[49] = "slot-0"; },
+    (records) => { records[`${path}/inputs/slot-49`].slotOrder = 0; },
+    (records) => { records[`${path}/inputs/slot-49`].value.reps = "8"; },
+  ];
+  for (const mutate of mutations) {
+    const records = snapshotHistory();
+    mutate(records);
+    records["workoutInstances/safe/slotResults/slot-49"] = {
+      exerciseId: "exercise", mode: "reps", reps: 8, weight: 0,
+    };
+    const db = memoryDatabase(records);
+    await assert.rejects(inventory(db), {
+      name: "StateError", message: /Missing or corrupt completion snapshot/,
+    });
+    assert.equal(db.records.has("workoutInstances/safe"), true);
+  }
+});

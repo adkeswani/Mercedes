@@ -234,6 +234,8 @@ Implemented in this slice:
   activity structure, compatible history, and unrelated data. Incompatible
   mixed-workout completions are deleted as a whole, including climbing results.
   Ownership, update-time checks, and a fresh post-reset inventory guard writes.
+  Snapshot-backed completions are hydrated from their referenced generation;
+  missing or corrupt generations abort inventory rather than deleting history.
 - Shared stable tags, type-scoped flat folders, and immutable copy provenance
   for exercise, workout, and program headers. All three Trainer libraries now
   expose folder CRUD, safe move-to-Unfiled deletion, item move/tag editing,
@@ -336,7 +338,10 @@ Compatibility behavior:
   pinned slot. The final transaction references the fully checked generation
   (`validatedSnapshotV1` actuals / `inputSnapshotId` drafts), rejecting missing
   required results, foreign pins, inline climbing in ordinary inputs, and
-  changed workout references. Free-climb rows remain separate documents.
+  changed workout references. The pinned slot count, not the client's format,
+  requires snapshots above nine slots. Free-climb rows remain separate documents:
+  each row and its unique ordered receipt are written atomically, and the last
+  row receipt proves completeness before a slot can be sealed.
   Earlier published versions, drafts, and result formats remain readable.
   Generations are retained for integrity; interrupted attempts never become
   current. Larger workouts require more reads/writes, not larger rule batches.
