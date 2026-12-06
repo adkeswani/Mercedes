@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/workouts/domain/activity_recording_input.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -403,7 +404,7 @@ class _ExerciseSlotRowState extends State<_ExerciseSlotRow> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.slot.exerciseName ?? widget.slot.exerciseId),
+                Text(widget.slot.exerciseName ?? 'Exercise'),
                 if (widget.showSetsReps)
                   Row(
                     children: [
@@ -876,8 +877,7 @@ class _ClimbingEditorSheetState extends ConsumerState<_ClimbingEditorSheet> {
       return;
     }
     if (!_isFree && !_isCircuit && !_gradeChosen) {
-      setState(() =>
-          _error = 'Choose a canonical grade before saving this legacy route');
+      setState(() => _error = 'Choose a grade before saving this route');
       return;
     }
     try {
@@ -923,7 +923,9 @@ class _ClimbingEditorSheetState extends ConsumerState<_ClimbingEditorSheet> {
       block.validate();
       Navigator.of(context).pop(block);
     } catch (error) {
-      setState(() => _error = error.toString());
+      setState(() => _error = userFacingError(error,
+          fallback:
+              'Check the grades, climb counts and timers, then try again.'));
     }
   }
 
@@ -972,7 +974,7 @@ class _ClimbingEditorSheetState extends ConsumerState<_ClimbingEditorSheet> {
             if (!_isFree && !_isCircuit) ...[
               if (!_gradeChosen)
                 const Text(
-                    'Legacy grade/color remains in published history. Select a canonical grade for this edit.'),
+                    'Choose a grade for this route. Previously recorded grades and colors will stay in your history.'),
               ClimbingGradeField(
                 system: _system,
                 grade: _grade,

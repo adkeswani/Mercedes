@@ -164,7 +164,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Unable to load trainer activity'), findsOneWidget);
-    expect(find.textContaining('permission-denied'), findsOneWidget);
+    expect(find.textContaining('permission-denied'), findsNothing);
+    expect(find.text('Check your connection and try again.'), findsOneWidget);
 
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
@@ -359,7 +360,7 @@ void main() {
     await tester.tap(find.byKey(const Key('post-comment-completed-1')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Could not post comment'), findsOneWidget);
+    expect(find.textContaining('Could not post the comment.'), findsOneWidget);
     expect(find.text('Heavy Pull completed'), findsOneWidget);
   });
 }

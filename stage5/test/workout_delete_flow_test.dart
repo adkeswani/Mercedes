@@ -204,7 +204,7 @@ void main() {
     expect(confirmDelete, findsOneWidget);
     await tester.tap(confirmDelete);
     await tester.pumpAndSettle();
-    expect(find.text('Delete workout template?'), findsNothing);
+    expect(find.text('Delete workout?'), findsNothing);
     for (var i = 0; i < 5 && repository.softDeleteCalls == 0; i++) {
       await tester.pump();
     }
@@ -253,7 +253,7 @@ void main() {
 Future<void> _swipeWorkout(WidgetTester tester, String name) async {
   await tester.drag(find.text(name), const Offset(-700, 0));
   await tester.pumpAndSettle();
-  expect(find.text('Delete workout template?'), findsOneWidget);
+  expect(find.text('Delete workout?'), findsOneWidget);
 }
 
 Widget _listHarness({

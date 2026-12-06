@@ -373,8 +373,12 @@ class ExerciseActual {
           for (var i = 0; i < setResults!.length; i++)
             'Set ${i + 1}: ${setResults![i].reps} reps / ${setResults![i].weight} lb'
         ].join('\n')
-      : 'Legacy aggregate (individual sets not recorded): '
-          '${sets == null ? '' : '$sets sets / '}$reps reps / $weight lb';
+      : 'Recorded together (individual sets were not recorded): '
+          '${[
+          if (sets != null) '$sets sets',
+          if (reps != null) '$reps reps',
+          if (weight != null) '$weight lb',
+        ].join(' / ')}';
 
   /// Number of climbing attempts the athlete made on the route.
   final int? attempts;

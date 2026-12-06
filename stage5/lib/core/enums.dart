@@ -48,6 +48,8 @@ extension WorkoutTypeClassification on WorkoutType {
         WorkoutType.climbingEndurance => 'Climbing - Endurance',
         WorkoutType.climbingConditioning => 'Climbing - Conditioning',
         WorkoutType.climbingLimit => 'Climbing - Limit',
+        WorkoutType.powerEndurance => 'Power Endurance',
+        WorkoutType.fullBody => 'Full Body',
         _ => name,
       };
 }

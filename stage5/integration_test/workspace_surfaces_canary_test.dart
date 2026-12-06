@@ -258,6 +258,7 @@ void main() {
           () => tester.pumpAndSettle(),
         );
         expect(find.textContaining('permission-denied'), findsNothing);
+        expect(find.textContaining('You do not have access'), findsNothing);
         expect(find.textContaining('Something went wrong'), findsNothing);
       }
 

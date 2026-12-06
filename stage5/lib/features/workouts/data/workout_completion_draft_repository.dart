@@ -332,8 +332,8 @@ class WorkoutCompletionDraftRepository {
         kind: WorkoutDraftRestoreKind.invalidLocal,
         draft: selected,
         message: selected == null
-            ? 'An invalid saved draft was removed for your safety.'
-            : 'An invalid device draft was removed; server progress was restored.',
+            ? 'Saved progress on this device could not be read and was removed. Please enter your results again.'
+            : 'Saved progress on this device could not be read. Progress saved to your account was restored.',
       );
     }
     if (local != null &&
@@ -347,7 +347,7 @@ class WorkoutCompletionDraftRepository {
           kind: WorkoutDraftRestoreKind.conflict,
           draft: synchronized.authoritativeDraft,
           message:
-              'Another tab saved newer progress while this draft was restored.',
+              'Another tab saved newer progress. That progress was restored.',
         );
       }
       final authoritative = synchronized.authoritativeDraft;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/progress/data/activity_progress_repository.dart';
@@ -66,8 +67,9 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
         _preset = null;
       });
     } on ArgumentError catch (error) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(userFacingError(error,
+              fallback: 'Select a date range of 1 to 366 days.'))));
     }
   }
 
@@ -120,7 +122,8 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Column(children: [
                 const Text('Unable to load exercise progress'),
-                Text('$error'),
+                Text(userFacingError(error,
+                    fallback: 'Check your connection and try again.')),
                 TextButton(
                     onPressed: () =>
                         ref.invalidate(activityProgressProvider(_range)),
@@ -165,10 +168,7 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
                 CheckboxListTile(
                   key: ValueKey(entry.key),
                   title: Text(entry.value.name),
-                  subtitle: Text('${entry.value.workoutName} - version '
-                      '${entry.value.instance.workoutTemplateVersion} - '
-                      'block ${entry.value.block.sortOrder + 1}, activity ${entry.value.slot.sortOrder + 1} - '
-                      '${report.observations.where((o) => o.selectionKey == entry.key).length} recordings'),
+                  subtitle: Text(_selectionLabel(report, entry)),
                   value: _selected.contains(entry.key),
                   onChanged: (include) => setState(() {
                     if (include == true) {
@@ -205,6 +205,34 @@ class _ActivityProgressState extends ConsumerState<ActivityProgressScreen> {
           ),
       ],
     ]);
+  }
+
+  String _selectionLabel(ActivityProgressReport report,
+      MapEntry<ActivitySelectionKey, ActivityObservation> entry) {
+    final recordings =
+        report.observations.where((o) => o.selectionKey == entry.key).toList();
+    final similar = report.activities.values.where((o) =>
+        o.programLabel == entry.value.programLabel &&
+        o.workoutName == entry.value.workoutName &&
+        o.name == entry.value.name);
+    final detail = similar.length > 1
+        ? ' · ${calendarDate(recordings.first.date)} to '
+            '${calendarDate(recordings.last.date)}'
+        : '';
+    final repeated = similar.toList()
+      ..sort((a, b) {
+        final version = a.instance.workoutTemplateVersion
+            .compareTo(b.instance.workoutTemplateVersion);
+        if (version != 0) return version;
+        final block = a.block.sortOrder.compareTo(b.block.sortOrder);
+        return block == 0
+            ? a.slot.sortOrder.compareTo(b.slot.sortOrder)
+            : block;
+      });
+    final position = similar.length > 1
+        ? ' · ${entry.value.name} (${repeated.indexWhere((o) => o.selectionKey == entry.key) + 1})'
+        : '';
+    return '${entry.value.workoutName}$position$detail · ${recordings.length} recordings';
   }
 
   String _resultLabel(ActivityObservation observation) {
@@ -244,8 +272,7 @@ class _ActivityChart extends StatelessWidget {
                 children: [
                   Text(metric.label,
                       style: Theme.of(context).textTheme.titleMedium),
-                  const Text('Recorded sets separately, oldest to newest. '
-                      'Legacy aggregates remain single observations.'),
+                  const Text('Recorded results, oldest to newest.'),
                   const SizedBox(height: 8),
                   KeyedSubtree(
                     key: Key('activity-chart-${metric.name}'),

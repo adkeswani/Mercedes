@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/exercises/presentation/exercise_providers.dart';
 
@@ -66,8 +67,11 @@ class _ExerciseQuickAddDialogState
           _rows.remove(row);
           row.dispose();
         }
-        _error = '$_created created. Could not create the next instruction: '
-            '$error\nOnly unsaved rows remain. Retry to continue.';
+        final accountChanged =
+            ref.read(authStateProvider).valueOrNull?.uid != widget.userId;
+        _error =
+            '$_created created. ${userFacingError(error, fallback: accountChanged ? 'Your account changed. Reopen Quick add to continue.' : 'Could not create the next instruction.')}'
+            '\nOnly unsaved rows remain.${accountChanged ? '' : ' Retry to continue.'}';
       });
     } finally {
       if (mounted) setState(() => _saving = false);

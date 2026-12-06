@@ -451,13 +451,16 @@ void main() {
     expect(find.textContaining('Grade V9'), findsNothing);
     expect(find.text('Mark as Completed'), findsNothing);
     expect(find.textContaining('permission-denied'), findsNothing);
+    expect(find.textContaining('You do not have access'), findsNothing);
+    expect(find.textContaining('Exercise details could not be loaded'),
+        findsNothing);
     mountedAppRouter(tester).go('/athlete/progress/climbing');
     await wait(
       'return to progress',
       () => summary('sessions', '2').evaluate().isNotEmpty,
     );
     await reveal(
-      find.textContaining('Climbing Circuit - workout version 1'),
+      find.textContaining('Climbing Circuit'),
       'circuit trend',
     );
     expect(find.textContaining('1/2 rows'), findsNWidgets(3));
@@ -553,7 +556,7 @@ void main() {
         'restore weekly screenshots',
       );
       await reveal(
-        find.textContaining('Climbing Circuit - workout version 1'),
+        find.textContaining('Climbing Circuit'),
         'circuit screenshot',
       );
       await binding.takeScreenshot('athlete-climbing-progress-circuits');

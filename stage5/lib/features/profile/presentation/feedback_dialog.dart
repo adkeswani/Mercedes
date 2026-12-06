@@ -1,7 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/profile/domain/feedback.dart' as domain;
 
 typedef SubmitFeedback = Future<void> Function(
@@ -49,13 +49,15 @@ class _FeedbackDialogState extends State<FeedbackDialog> {
       if (mounted) {
         Navigator.of(context).pop(true);
       }
-    } on FirebaseException catch (error) {
+    } catch (error, stackTrace) {
       if (!mounted) {
         return;
       }
       setState(() {
         _isSubmitting = false;
-        _errorMessage = error.message ?? 'Unable to send feedback.';
+        _errorMessage = userFacingError(error,
+            stackTrace: stackTrace,
+            fallback: 'Unable to send feedback. Please try again.');
       });
     }
   }

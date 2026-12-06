@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/exercises/domain/exercise_template.dart';
 import 'package:stage5/features/exercises/domain/youtube_channel.dart';
@@ -118,7 +119,9 @@ class _ExerciseFormScreenState extends ConsumerState<ExerciseFormScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback: 'Could not save instructions. Please try again.'))),
         );
       }
     } finally {

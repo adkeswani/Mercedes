@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/programs/domain/athlete_program_instance.dart';
 import 'package:stage5/features/programs/presentation/athlete_program_instance_providers.dart';
@@ -31,7 +32,9 @@ class AthleteProgramsScreen extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Unable to load your programs: $error',
+                userFacingError(error,
+                    fallback:
+                        'Unable to load your programs. Please try again.'),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -52,8 +55,9 @@ class AthleteProgramsScreen extends ConsumerWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Unable to import legacy program assignments: '
-                    '${backfill.error}',
+                    userFacingError(backfill.error!,
+                        fallback:
+                            'Unable to load your assigned programs. Please try again.'),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -63,7 +67,7 @@ class AthleteProgramsScreen extends ConsumerWidget {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'No program instances yet. Programs assigned to you will '
+                  'No programs yet. Programs assigned to you will '
                   'appear here.',
                   textAlign: TextAlign.center,
                 ),
@@ -76,8 +80,9 @@ class AthleteProgramsScreen extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: Text(
-                    'Some legacy program assignments could not be imported: '
-                    '${backfill.error}',
+                    userFacingError(backfill.error!,
+                        fallback:
+                            'Some assigned programs could not be loaded. Please try again.'),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -139,8 +144,7 @@ class _AthleteProgramCard extends ConsumerWidget {
               subtitle: Text(
                 '${_label(instance.status)} · '
                 '${instance.startDate} to ${instance.expectedEndDate}\n'
-                '${instance.workoutCount} workouts · '
-                'version ${instance.sourceProgramVersion}',
+                '${instance.workoutCount} workouts',
               ),
               isThreeLine: true,
               trailing: const Icon(Icons.chevron_right),

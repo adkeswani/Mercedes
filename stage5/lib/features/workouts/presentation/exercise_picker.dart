@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/exercises/presentation/exercise_providers.dart';
 
 /// Result returned from the exercise picker.
@@ -99,9 +100,12 @@ class _ExercisePickerSheet extends ConsumerWidget {
                     },
                   );
                 },
-                loading: () =>
-                    const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('Error: $e')),
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, stackTrace) => Center(
+                    child: Text(userFacingError(e,
+                        stackTrace: stackTrace,
+                        fallback:
+                            'Could not load instructions. Please try again.'))),
               ),
             ),
           ],

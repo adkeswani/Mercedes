@@ -155,14 +155,16 @@ void main() {
         .update({'workoutTemplateVersion': 2});
     await pumpScreen(tester);
     await tester.pumpAndSettle();
-    expect(find.textContaining('device draft is preserved'), findsOneWidget);
+    expect(find.textContaining('Progress saved on this device is kept'),
+        findsOneWidget);
+    expect(find.textContaining('StateError'), findsNothing);
     expect(localStore.value?.athleteNotes, 'Offline notes');
-    await tester.tap(find.text('Discard device draft'));
+    await tester.tap(find.text('Discard device progress'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(localStore.value?.athleteNotes, 'Offline notes');
-    await tester.tap(find.text('Discard device draft'));
+    await tester.tap(find.text('Discard device progress'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
@@ -183,7 +185,7 @@ void main() {
         scrollable: find.byType(Scrollable).last);
     await tester.tap(complete);
     await tester.pumpAndSettle();
-    expect(find.textContaining('updated before your progress'), findsWidgets);
+    expect(find.textContaining('This workout has changed'), findsWidgets);
     expect(
         (await firestore.collection('workoutInstances').doc('instance-1').get())
             .data()!['status'],
@@ -339,7 +341,9 @@ void main() {
     await pumpScreen(tester, id: 'instance-2');
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Reps'), findsOneWidget);
-    expect(find.textContaining('Legacy aggregate draft'), findsOneWidget);
+    expect(find.textContaining('Individual sets were not recorded'),
+        findsOneWidget);
+    expect(find.textContaining('Legacy aggregate'), findsNothing);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(
@@ -348,13 +352,15 @@ void main() {
     await tester.pumpAndSettle();
     await pumpScreen(tester, id: 'instance-2');
     await tester.pumpAndSettle();
-    expect(find.textContaining('Legacy aggregate draft'), findsOneWidget);
+    expect(find.textContaining('Individual sets were not recorded'),
+        findsOneWidget);
     final confirm = find.text('Confirm these recorded sets');
     await tester.ensureVisible(confirm);
     await tester.pumpAndSettle();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Legacy aggregate draft'), findsNothing);
+    expect(
+        find.textContaining('Individual sets were not recorded'), findsNothing);
   });
 
   testWidgets('desktop keeps a continuous list with spaced exercises',
@@ -762,7 +768,8 @@ void main() {
 
     expect(find.text('Could not load workout'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
-    expect(find.textContaining('session storage unavailable'), findsOneWidget);
+    expect(find.textContaining('session storage unavailable'), findsNothing);
+    expect(find.textContaining('Allow this site to save data'), findsOneWidget);
     expect(localStore.value, isNull);
   });
 

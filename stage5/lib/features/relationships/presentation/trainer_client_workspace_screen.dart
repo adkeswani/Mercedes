@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/programs/domain/athlete_program_instance.dart';
 import 'package:stage5/features/programs/presentation/athlete_program_instance_providers.dart';
@@ -77,7 +78,8 @@ class _TrainerClientWorkspaceScreenState
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Unable to load your roster: $error',
+                userFacingError(error,
+                    fallback: 'Unable to load your roster. Please try again.'),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -138,7 +140,7 @@ class _TrainerClientWorkspaceScreenState
                       .map(
                         (id) => DropdownMenuItem(
                           value: id,
-                          child: Text(names[id] ?? id),
+                          child: Text(names[id] ?? 'Athlete'),
                         ),
                       )
                       .toList(),
@@ -290,7 +292,8 @@ class _ScheduleTab extends ConsumerWidget {
     return scheduleAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(
-        child: Text('Unable to load schedule: $error'),
+        child: Text(userFacingError(error,
+            fallback: 'Unable to load the schedule. Please try again.')),
       ),
       data: (instances) {
         if (instances.isEmpty) {
@@ -328,7 +331,8 @@ class _WorkoutsTab extends ConsumerWidget {
     return scheduleAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(
-        child: Text('Unable to load workouts: $error'),
+        child: Text(userFacingError(error,
+            fallback: 'Unable to load workouts. Please try again.')),
       ),
       data: (instances) {
         final independent = filterIndependentWorkouts(instances)
@@ -400,7 +404,8 @@ class _ProgramsTab extends ConsumerWidget {
     return programsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(
-        child: Text('Unable to load programs: $error'),
+        child: Text(userFacingError(error,
+            fallback: 'Unable to load programs. Please try again.')),
       ),
       data: (instances) {
         final mine = filterProgramInstancesForAthlete(instances, athleteId)
@@ -479,7 +484,8 @@ class _ActivityTab extends ConsumerWidget {
     return activityAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(
-        child: Text('Unable to load activity: $error'),
+        child: Text(userFacingError(error,
+            fallback: 'Unable to load activity. Please try again.')),
       ),
       data: (page) {
         final events = filterActivityEventsForAthlete(page.events, athleteId)

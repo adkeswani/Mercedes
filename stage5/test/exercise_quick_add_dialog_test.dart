@@ -163,6 +163,11 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(2));
     expect(find.text('Second'), findsOneWidget);
     expect(find.text('Second description'), findsOneWidget);
+    expect(find.textContaining('Save failed'), findsNothing);
+    expect(find.textContaining('Could not create the next instruction.'),
+        findsOneWidget);
+    expect(find.textContaining('Only unsaved rows remain. Retry to continue.'),
+        findsOneWidget);
 
     await tester.tap(find.text('Create instructions'));
     await tester.pumpAndSettle();

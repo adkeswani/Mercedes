@@ -812,8 +812,10 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    await revealListTarget(tester,
-        find.text('Another tab saved newer progress. Its draft was restored.'),
+    await revealListTarget(
+        tester,
+        find.text(
+            'Another tab saved newer progress. That progress was restored.'),
         scrollable: scrollable);
 
     final second = FreeClimbingBlock(

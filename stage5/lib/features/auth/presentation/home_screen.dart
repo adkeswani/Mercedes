@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/athlete_dashboard/presentation/athlete_dashboard_view.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 
@@ -42,7 +43,9 @@ class HomeScreenContent extends ConsumerWidget {
             ],
           ),
           loading: () => const CircularProgressIndicator(),
-          error: (e, _) => Text('Error: $e'),
+          error: (e, stackTrace) => Text(userFacingError(e,
+              stackTrace: stackTrace,
+              fallback: 'Could not load your account. Please try again.')),
         ),
 
         const SizedBox(height: 24),

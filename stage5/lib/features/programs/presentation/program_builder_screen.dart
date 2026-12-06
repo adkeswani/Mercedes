@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/library/domain/library_metadata.dart';
 import 'package:stage5/features/programs/domain/program.dart';
@@ -138,7 +139,10 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to create: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback:
+                      'Could not create the program. Please try again.'))),
         );
       }
     } finally {
@@ -195,7 +199,10 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to publish: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback:
+                      'Could not publish the program. Check the workouts and try again.'))),
         );
       }
     } finally {

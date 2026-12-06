@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/app_entry_providers.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/programs/domain/program.dart';
@@ -213,7 +214,10 @@ class _ScheduleAssignmentScreenState
         if (mounted) {
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(SnackBar(content: Text('Failed to assign: $e')));
+          ).showSnackBar(SnackBar(
+              content: Text(userFacingError(e,
+                  fallback:
+                      'Could not assign the program. Please try again.'))));
         }
       } finally {
         if (mounted) setState(() => _isLoading = false);
@@ -291,7 +295,10 @@ class _ScheduleAssignmentScreenState
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed to assign: $e')));
+        ).showSnackBar(SnackBar(
+            content: Text(userFacingError(e,
+                fallback:
+                    'Could not schedule the workout. Please try again.'))));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -503,7 +510,7 @@ class _ScheduleAssignmentScreenState
                 widget.selfService
                     ? 'You are not actively enrolled in any programs'
                     : _type == _AssignmentType.program
-                        ? 'No assignable published programs available'
+                        ? 'No published programs available to assign'
                         : 'This athlete is not enrolled in any of your programs '
                             'yet. Assign a program first.',
               )
@@ -575,10 +582,10 @@ class _ScheduleAssignmentScreenState
               const SizedBox(height: 8),
               Text(
                 _relationshipMode == ProgramRelationshipMode.subscribed
-                    ? 'Stays linked to the trainer program. Future template '
+                    ? 'Stays linked to the trainer program. Future program '
                         'updates are not applied automatically yet.'
                     : 'Creates an independent schedule that will not receive '
-                        'future template updates.',
+                        'future program updates.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -629,7 +636,9 @@ class _ScheduleAssignmentScreenState
                   );
                 },
                 loading: () => const CircularProgressIndicator(),
-                error: (e, _) => Text('Error: $e'),
+                error: (e, stackTrace) => Text(userFacingError(e,
+                    stackTrace: stackTrace,
+                    fallback: 'Could not load workouts. Please try again.')),
               ),
             const SizedBox(height: 24),
           ],
@@ -832,7 +841,7 @@ class _ScheduleAssignmentScreenState
     return Card(
       child: ListTile(
         leading: const Icon(Icons.person),
-        title: Text(_athleteNames[athleteId] ?? athleteId),
+        title: Text(_athleteNames[athleteId] ?? 'Athlete'),
       ),
     );
   }
@@ -862,7 +871,7 @@ class _ScheduleAssignmentScreenState
       items: athleteIds.map((id) {
         return DropdownMenuItem(
           value: id,
-          child: Text(_athleteNames[id] ?? id),
+          child: Text(_athleteNames[id] ?? 'Athlete'),
         );
       }).toList(),
       onChanged: (value) {

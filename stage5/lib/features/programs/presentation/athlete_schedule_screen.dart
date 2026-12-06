@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/programs/presentation/program_providers.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 import 'package:stage5/features/workouts/presentation/workout_instance_providers.dart';
@@ -77,7 +78,10 @@ class AthleteScheduleScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, stackTrace) => Center(
+            child: Text(userFacingError(e,
+                stackTrace: stackTrace,
+                fallback: 'Could not load your schedule. Please try again.'))),
       ),
     );
   }

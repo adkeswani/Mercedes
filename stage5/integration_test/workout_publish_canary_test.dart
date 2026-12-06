@@ -76,7 +76,7 @@ void main() {
       await _waitFor(
         tester,
         waits,
-        find.text('New Workout Template'),
+        find.text('New Workout'),
         step: 'new workout creation form',
         timeout: const Duration(seconds: 20),
       );

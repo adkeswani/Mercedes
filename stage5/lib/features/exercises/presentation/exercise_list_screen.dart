@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/exercises/domain/exercise_template.dart';
@@ -128,7 +129,8 @@ class ExerciseListScreen extends ConsumerWidget {
             },
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => LibraryLoadError(
-              message: 'Could not load folders: $error',
+              message: userFacingError(error,
+                  fallback: 'Could not load folders. Please try again.'),
               onRetry: () => ref.invalidate(
                 libraryFoldersProvider(LibraryItemType.exercise),
               ),
@@ -143,7 +145,8 @@ class ExerciseListScreen extends ConsumerWidget {
             });
           }
           return LibraryLoadError(
-            message: 'Could not load instructions: $e',
+            message: userFacingError(e,
+                fallback: 'Could not load instructions. Please try again.'),
             onRetry: () => ref.invalidate(exerciseTemplatesProvider),
           );
         },

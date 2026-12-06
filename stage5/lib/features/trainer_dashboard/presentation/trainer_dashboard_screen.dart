@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/trainer_dashboard/domain/trainer_activity_event.dart';
 import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_providers.dart';
@@ -550,7 +551,8 @@ class _CompletionCardState extends State<_CompletionCard> {
       _commentController.clear();
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Could not post comment: $error');
+        setState(() => _error = userFacingError(error,
+            fallback: 'Could not post the comment. Please try again.'));
       }
     } finally {
       if (mounted) {
@@ -568,7 +570,8 @@ class _CompletionCardState extends State<_CompletionCard> {
       await widget.onReaction(widget.event, reactionId);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Could not update reaction: $error');
+        setState(() => _error = userFacingError(error,
+            fallback: 'Could not update the reaction. Please try again.'));
       }
     } finally {
       if (mounted) {
@@ -664,7 +667,10 @@ class _DashboardError extends StatelessWidget {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            Text('$error', textAlign: TextAlign.center),
+            Text(
+                userFacingError(error,
+                    fallback: 'Check your connection and try again.'),
+                textAlign: TextAlign.center),
             const SizedBox(height: 16),
             Semantics(
               button: true,

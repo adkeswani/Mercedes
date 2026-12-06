@@ -193,7 +193,7 @@ void main() {
     final report = await repository.load(athleteId: 'athlete', range: range);
     expect(report.current.recordedClimbs, 9);
     expect(report.current.sessions.single.programLabel,
-        contains('access restricted'));
+        'Program details are not shared with you');
     programs.errorCode = 'unavailable';
     await expectLater(
       repository.load(athleteId: 'athlete', range: range),

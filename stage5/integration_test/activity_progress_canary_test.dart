@@ -130,7 +130,7 @@ void main() {
             find.textContaining('Workout completed').evaluate().isNotEmpty,
         pump: () async {
           await tester.pump(const Duration(milliseconds: 100));
-          final errors = find.textContaining('Failed:');
+          final errors = find.byKey(const Key('workout-completion-error'));
           expect(
             errors,
             findsNothing,

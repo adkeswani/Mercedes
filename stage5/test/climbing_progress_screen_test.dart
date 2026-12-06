@@ -527,7 +527,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await _pump(tester);
-    await _reveal(tester, find.textContaining('workout version 1'));
+    await _reveal(tester, find.textContaining('Climbing Circuit'));
     expect(find.textContaining('1/2 rows'), findsOneWidget);
     expect(
       find.textContaining('V2 x 3, max 2 attempts per climb'),
@@ -595,7 +595,8 @@ void main() {
       },
     );
     expect(find.text('Unable to load climbing progress'), findsOneWidget);
-    expect(find.textContaining('Denied'), findsOneWidget);
+    expect(find.textContaining('Denied'), findsNothing);
+    expect(find.text('Check your connection and try again.'), findsOneWidget);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Unable to load climbing progress'), findsNothing);
@@ -664,7 +665,7 @@ void main() {
     expect(find.text('2026-10-25 to 2026-11-07'), findsOneWidget);
     expect(find.text('Custom range selected'), findsOneWidget);
     await pick('1/1/2024', '11/7/2026');
-    expect(find.text('Select a range of 1 to 366 days.'), findsOneWidget);
+    expect(find.text('Select a date range of 1 to 366 days.'), findsOneWidget);
     expect(requests.length, 2);
   });
 }

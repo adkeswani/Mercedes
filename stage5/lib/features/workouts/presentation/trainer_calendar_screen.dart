@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/enums.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/app_entry_providers.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
@@ -183,8 +184,9 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(
-                    'Some older workouts could not be updated: '
-                    '$migrationError',
+                    userFacingError(migrationError,
+                        fallback:
+                            'Some workouts could not be loaded. Refresh to try again.'),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -199,7 +201,10 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, stackTrace) => Center(
+            child: Text(userFacingError(e,
+                stackTrace: stackTrace,
+                fallback: 'Could not load your schedule. Please try again.'))),
       ),
     );
   }
@@ -255,7 +260,7 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
                   items: athleteIds.map((id) {
                     return DropdownMenuItem(
                       value: id,
-                      child: Text(_athleteNames[id] ?? id),
+                      child: Text(_athleteNames[id] ?? 'Athlete'),
                     );
                   }).toList(),
                   onChanged: (value) =>
@@ -269,7 +274,10 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, stackTrace) => Center(
+            child: Text(userFacingError(e,
+                stackTrace: stackTrace,
+                fallback: 'Could not load athletes. Please try again.'))),
       ),
     );
   }
@@ -393,7 +401,9 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
             );
           });
         }
-        return Center(child: Text('Error: $e'));
+        return Center(
+            child: Text(userFacingError(e,
+                fallback: 'Could not load the calendar. Please try again.')));
       },
     );
   }
@@ -743,7 +753,7 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
                   'future program updates for this assignment. '
                   'Completed workouts are kept.'
               : 'Changing this subscribed schedule will unlink it from the trainer '
-                  'program. Future template updates will not apply.',
+                  'program. Future program updates will not apply.',
         ),
         actions: [
           TextButton(
@@ -800,7 +810,10 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed to reschedule: $e')));
+        ).showSnackBar(SnackBar(
+            content: Text(userFacingError(e,
+                fallback:
+                    'Could not reschedule the workout. Please try again.'))));
       }
     }
   }
@@ -824,7 +837,9 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed to cancel: $e')));
+        ).showSnackBar(SnackBar(
+            content: Text(userFacingError(e,
+                fallback: 'Could not cancel the workout. Please try again.'))));
       }
     }
   }
@@ -906,7 +921,9 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
+        ).showSnackBar(SnackBar(
+            content: Text(userFacingError(e,
+                fallback: 'Could not delete the workout. Please try again.'))));
       }
     }
   }
@@ -923,7 +940,9 @@ class _CalendarWorkoutTitle extends ConsumerWidget {
           data: (workout) =>
               Text(workout?.name ?? 'Workout details unavailable'),
           loading: () => const Text('Loading workout...'),
-          error: (error, _) => Text('Could not load workout: $error'),
+          error: (error, stackTrace) => Text(userFacingError(error,
+              stackTrace: stackTrace,
+              fallback: 'Could not load the workout. Please try again.')),
         );
   }
 }

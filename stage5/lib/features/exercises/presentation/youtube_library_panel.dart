@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stage5/core/release_canary_config.dart';
 import 'package:stage5/core/release_canary_youtube_bridge.dart';
 import 'package:stage5/core/release_canary_youtube_bridge_contract.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/exercises/data/youtube_channel_preference.dart';
 import 'package:stage5/features/exercises/data/youtube_public_api.dart';
 import 'package:stage5/features/exercises/domain/youtube_channel.dart';
@@ -185,7 +187,7 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
         !(releaseCanaryYoutubeCatalogueCompiledIn &&
             input == 'release-canary')) {
       setState(() {
-        _error = 'Enter a YouTube channel URL, @handle, custom URL, or ID.';
+        _error = 'Enter a YouTube channel link or @handle.';
       });
       return;
     }
@@ -327,18 +329,10 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
   }
 
   String _friendlyError(Object error) {
-    final text = error.toString();
-    if (text.contains('resource-exhausted')) {
-      return 'YouTube quota or the per-user request limit was reached. '
-          'Try again later.';
-    }
-    if (text.contains('not-found')) {
-      return 'That public YouTube channel could not be found.';
-    }
-    if (text.contains('unavailable') || text.contains('deadline-exceeded')) {
-      return 'YouTube is temporarily unavailable. Try again.';
-    }
-    return text.replaceFirst(RegExp(r'^[A-Za-z]+Exception: '), '');
+    return userFacingError(error,
+        fallback: error is FirebaseException && error.code == 'not-found'
+            ? 'That public YouTube channel could not be found. Check the link or @handle.'
+            : 'Could not load YouTube videos. Check the channel link and try again.');
   }
 
   @override
@@ -367,7 +361,7 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
                 const SizedBox(height: 4),
                 const Text(
                   'Browse public uploads without connecting a Google account. '
-                  'Private and unlisted videos require future YouTube OAuth.',
+                  'Only public videos are available here.',
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -379,8 +373,7 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
                         controller: _channelController,
                         decoration: const InputDecoration(
                           labelText: 'Public channel',
-                          hintText:
-                              '@handle, channel URL, custom URL, or channel ID',
+                          hintText: 'YouTube channel link or @handle',
                         ),
                         onSubmitted: _loading ? null : (_) => _loadChannel(),
                       ),
@@ -429,7 +422,7 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
                           key: youtubeSearchFieldKey,
                           controller: _searchController,
                           decoration: const InputDecoration(
-                            labelText: 'Search complete catalogue',
+                            labelText: 'Search channel videos',
                             prefixIcon: Icon(Icons.search),
                           ),
                           onChanged: (_) => _scheduleCatalogueReload(),
@@ -437,7 +430,7 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
                       ),
                       for (final option in YoutubeVideoSort.values)
                         Semantics(
-                          label: '${_sortLabel(option)} loaded sort',
+                          label: 'Sort videos by ${_sortLabel(option)}',
                           button: true,
                           selected: _sort == option,
                           onTap: () {
@@ -457,8 +450,8 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
                         ),
                       Text(
                         _catalogueComplete
-                            ? '$_videoCount videos indexed'
-                            : 'Indexing $_indexedCount videos...',
+                            ? '$_videoCount videos available'
+                            : 'Finding videos... $_indexedCount found',
                         key: const Key('youtube-catalogue-progress'),
                       ),
                     ],
@@ -472,7 +465,7 @@ class _YoutubeLibraryPanelState extends ConsumerState<YoutubeLibraryPanel> {
                   ),
                   if (visible.isEmpty)
                     const Text(
-                      'No public videos match the loaded catalogue.',
+                      'No public videos match your search.',
                       key: Key('youtube-library-empty'),
                     )
                   else
@@ -533,14 +526,16 @@ class _CatalogueFreshness extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final refreshed = lastRefreshedAt == null
+    final refreshedAt = lastRefreshedAt?.toLocal();
+    final refreshed = refreshedAt == null
         ? 'Not yet refreshed'
-        : 'Last refreshed ${lastRefreshedAt!.toLocal().toIso8601String()}';
+        : 'Last refreshed ${MaterialLocalizations.of(context).formatShortDate(refreshedAt)} '
+            '${TimeOfDay.fromDateTime(refreshedAt).format(context)}';
     final message = !complete
-        ? 'Indexing is in progress. Results may be incomplete.'
+        ? 'Finding channel videos. More results may appear shortly.'
         : stale || status == YoutubeCatalogueStatus.error
-            ? 'Showing stale cached results. $refreshed'
-            : 'Catalogue is fresh. $refreshed';
+            ? 'Newer videos may not appear yet. $refreshed'
+            : refreshed;
     return Text(
       message,
       key: const Key('youtube-catalogue-freshness'),

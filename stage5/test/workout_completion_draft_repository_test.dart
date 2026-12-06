@@ -710,7 +710,7 @@ void main() {
 
     expect(result.kind, WorkoutDraftRestoreKind.invalidLocal);
     expect(localStore.value, isNull);
-    expect(result.message, contains('invalid'));
+    expect(result.message, contains('could not be read'));
   });
 
   test('clearLocal verifies ownership before deleting', () async {

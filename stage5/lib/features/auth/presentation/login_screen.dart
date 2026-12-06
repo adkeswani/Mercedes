@@ -7,6 +7,7 @@ import 'package:stage5/core/browser_smoke_config.dart';
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_auth_bridge.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 
 /// Sign-in screen with Google Sign-In button.
@@ -64,7 +65,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Sign-in failed: $e')));
+        ).showSnackBar(SnackBar(
+            content: Text(userFacingError(e,
+                fallback: 'Could not sign in. Please try again.'))));
       }
     } finally {
       if (mounted) {

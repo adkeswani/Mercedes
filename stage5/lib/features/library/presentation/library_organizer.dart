@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/library/domain/library_metadata.dart';
 import 'package:stage5/features/library/presentation/library_providers.dart';
 
@@ -323,7 +324,7 @@ class _LibraryOrganizerState<T extends Object> extends ConsumerState<LibraryOrga
     if (widget.supportsClientScope && clientIds.isNotEmpty) {
       children.add(_scopeTitle(context, 'Clients'));
       for (final clientId in clientIds) {
-        final name = widget.activeClientNames[clientId] ?? clientId;
+        final name = widget.activeClientNames[clientId] ?? 'Athlete';
         final clientItems = visible
             .where((item) => widget.clientAthleteIdOf(item) == clientId)
             .toList();
@@ -725,8 +726,18 @@ class _LibraryOrganizerState<T extends Object> extends ConsumerState<LibraryOrga
       await mutation();
     } catch (error) {
       if (!mounted) return;
+      final fallback = switch (error) {
+        ArgumentError(:final message)
+            when message == 'templates support at most $maxLibraryTags tags' =>
+          'Use up to $maxLibraryTags tags per item.',
+        ArgumentError(:final message)
+            when message ==
+                'tags cannot exceed $maxLibraryTagLength characters' =>
+          'Keep each tag to $maxLibraryTagLength characters or fewer.',
+        _ => 'Could not update your library. Please try again.',
+      };
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update library: $error')),
+        SnackBar(content: Text(userFacingError(error, fallback: fallback))),
       );
     }
   }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 import 'package:stage5/features/workouts/domain/workout_instance_labels.dart';
@@ -31,7 +32,9 @@ class AthleteWorkoutHistoryScreen extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Unable to load workout history: $error',
+                userFacingError(error,
+                    fallback:
+                        'Unable to load workout history. Please try again.'),
                 textAlign: TextAlign.center,
               ),
             ),

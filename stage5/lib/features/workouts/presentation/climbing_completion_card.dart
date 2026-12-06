@@ -119,8 +119,7 @@ class _ClimbingCompletionCardState extends ConsumerState<ClimbingCompletionCard>
             if ((block is ClimbingCircuitBlock && block.hasExercise) ||
                 (block is FreeClimbingBlock && block.hasExercise))
               Text(
-                block.slots.single.exerciseName ??
-                    block.slots.single.exerciseId,
+                block.slots.single.exerciseName ?? 'Climbing exercise',
               ),
             if (widget.exerciseContent != null) widget.exerciseContent!,
             if (block.notes != null) Text('Trainer note: ${block.notes}'),

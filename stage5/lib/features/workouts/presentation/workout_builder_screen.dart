@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/library/domain/library_metadata.dart';
 import 'package:stage5/features/library/presentation/library_providers.dart';
@@ -137,7 +138,10 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to create: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback:
+                      'Could not create the workout. Please try again.'))),
         );
       }
     } finally {
@@ -193,7 +197,10 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to publish: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback:
+                      'Could not publish the workout. Check the exercises and try again.'))),
         );
       }
     } finally {
@@ -374,7 +381,7 @@ class _WorkoutBuilderScreenState extends ConsumerState<WorkoutBuilderScreen> {
 
   Widget _buildCreationForm() {
     return Scaffold(
-      appBar: AppBar(title: const Text('New Workout Template')),
+      appBar: AppBar(title: const Text('New Workout')),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -561,20 +568,30 @@ class _WorkoutBlockCard extends ConsumerWidget {
       final circuit = block as ClimbingCircuitBlock;
       if (!circuit.hasExercise) return 'Climbing Circuit';
       final exercise = circuit.exercise;
-      return 'Climbing Circuit · ${exercise.exerciseName ?? exercise.exerciseId}';
+      return 'Climbing Circuit · ${exercise.exerciseName ?? 'Climbing exercise'}';
     }
     if (block is ClimbingRouteBlock) {
       final route = (block as ClimbingRouteBlock).route;
-      return route.exerciseName ?? route.exerciseId;
+      return route.exerciseName ?? 'Climbing route';
     }
     if (block is StandardExerciseBlock) {
       final exercise = (block as StandardExerciseBlock).exercise;
-      return exercise.exerciseName ?? exercise.exerciseId;
+      return exercise.exerciseName ?? 'Exercise';
     }
-    final names = block.slots
-        .map((slot) => slot.exerciseName ?? slot.exerciseId)
-        .join(', ');
-    return names.isEmpty ? (block.title ?? block.type.name) : names;
+    final names =
+        block.slots.map((slot) => slot.exerciseName ?? 'Exercise').join(', ');
+    return names.isEmpty
+        ? (block.title ??
+            switch (block.type) {
+              WorkoutBlockType.standardExercise => 'Standard Exercise',
+              WorkoutBlockType.timedInterval => 'Timed Interval',
+              WorkoutBlockType.circuit => 'Circuit',
+              WorkoutBlockType.climbingRoute => 'Climbing Route',
+              WorkoutBlockType.amrap => 'AMRAP',
+              WorkoutBlockType.climbingCircuit => 'Climbing Circuit',
+              WorkoutBlockType.freeClimbing => 'Free Climbing',
+            })
+        : names;
   }
 
   @override

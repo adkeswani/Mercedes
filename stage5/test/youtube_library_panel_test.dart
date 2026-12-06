@@ -134,7 +134,7 @@ void main() {
     api.videos = [_first, _second];
     await tester.tap(find.byKey(youtubeLoadChannelKey));
     await tester.pumpAndSettle();
-    expect(find.text('2 videos indexed'), findsOneWidget);
+    expect(find.text('2 videos available'), findsOneWidget);
     expect(find.text(_first.title), findsOneWidget);
 
     await tester.enterText(find.byKey(youtubeSearchFieldKey), 'press');
@@ -146,6 +146,11 @@ void main() {
     await tester.tap(find.byKey(youtubeLoadChannelKey));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('youtube-library-error')), findsOneWidget);
+    expect(find.textContaining('Bad state:'), findsNothing);
+    expect(
+        find.textContaining('Could not load YouTube videos.'), findsOneWidget);
+    expect(find.textContaining('indexed'), findsNothing);
+    expect(find.textContaining('OAuth'), findsNothing);
   });
 
   testWidgets('attached preview stays visible through every catalogue state', (
@@ -319,11 +324,11 @@ void main() {
     );
     await tester.tap(find.byKey(youtubeLoadChannelKey));
     await tester.pumpAndSettle();
-    expect(find.text('2 videos indexed'), findsOneWidget);
+    expect(find.text('2 videos available'), findsOneWidget);
 
     await tester.tap(find.text('Load next page'));
     await tester.pumpAndSettle();
-    expect(find.text('2 videos indexed'), findsOneWidget);
+    expect(find.text('2 videos available'), findsOneWidget);
     await tester.tap(find.text('View count'));
     await tester.pumpAndSettle();
     final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
@@ -511,9 +516,9 @@ void main() {
     await tester.tap(find.byKey(youtubeLoadChannelKey));
     await tester.pumpAndSettle();
 
-    expect(find.text('Indexing 50 videos...'), findsOneWidget);
+    expect(find.text('Finding videos... 50 found'), findsOneWidget);
     expect(
-      find.text('Indexing is in progress. Results may be incomplete.'),
+      find.text('Finding channel videos. More results may appear shortly.'),
       findsOneWidget,
     );
   });

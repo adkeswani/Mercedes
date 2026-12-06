@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/enums.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/library/domain/library_metadata.dart';
@@ -79,7 +80,7 @@ class _WorkoutListScreenState extends ConsumerState<WorkoutListScreen> {
                 itemType: LibraryItemType.workout,
                 items: visibleWorkouts,
                 folders: folders,
-                emptyMessage: 'No workout templates yet. Tap + to create one.',
+                emptyMessage: 'No workouts yet. Tap + to create one.',
                 nameOf: (item) => item.name,
                 tagsOf: (item) => item.tags,
                 folderIdOf: (item) => item.folderId,
@@ -130,7 +131,8 @@ class _WorkoutListScreenState extends ConsumerState<WorkoutListScreen> {
             },
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => LibraryLoadError(
-              message: 'Could not load folders: $error',
+              message: userFacingError(error,
+                  fallback: 'Could not load folders. Please try again.'),
               onRetry: () => ref.invalidate(
                 libraryFoldersProvider(LibraryItemType.workout),
               ),
@@ -145,14 +147,15 @@ class _WorkoutListScreenState extends ConsumerState<WorkoutListScreen> {
             });
           }
           return LibraryLoadError(
-            message: 'Could not load workouts: $e',
+            message: userFacingError(e,
+                fallback: 'Could not load workouts. Please try again.'),
             onRetry: () => ref.invalidate(workoutTemplatesProvider),
           );
         },
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => context.push('/workouts/new'),
-        tooltip: 'New workout template',
+        tooltip: 'New workout',
         child: const Icon(Icons.add),
       ),
     );
@@ -254,7 +257,9 @@ class _WorkoutTile extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed to duplicate: $e')));
+        ).showSnackBar(SnackBar(
+            content: Text(userFacingError(e,
+                fallback: 'Could not copy the workout. Please try again.'))));
       }
     }
   }

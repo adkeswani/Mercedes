@@ -73,6 +73,8 @@ void main() {
     expect(find.text('Exercise progress'), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsOneWidget);
     expect(find.textContaining('2 recordings'), findsOneWidget);
+    expect(find.textContaining('version'), findsNothing);
+    expect(find.textContaining('block 1'), findsNothing);
     expect(find.byKey(const Key('activity-chart-weight')), findsNothing);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
@@ -133,6 +135,47 @@ void main() {
     await pump(tester, fail: true);
     expect(find.text('Unable to load exercise progress'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
+    expect(find.textContaining('Unavailable'), findsNothing);
+    expect(find.text('Check your connection and try again.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'same-named activities remain distinguishable without internal versions',
+      (tester) async {
+    final second = WorkoutTemplateVersion(
+        versionNumber: 2, publishedAt: DateTime(2026), blocks: version.blocks);
+    final source = [
+      ...observations(),
+      ...ActivityObservation.fromWorkout(
+          progressInstance(id: 'updated', version: 2), second,
+          workoutName: 'Strength workout'),
+    ];
+    await pump(tester, source: source);
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    final labels = tester
+        .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+        .map((widget) => (widget.subtitle! as Text).data!)
+        .toList();
+    expect(labels.toSet(), hasLength(2));
+    expect(labels.first, contains('Bench press (1)'));
+    expect(labels.last, contains('Bench press (2)'));
+    for (final label in labels) {
+      expect(label, isNot(contains('version')));
+      expect(label, isNot(contains('slot')));
+      expect(label, isNot(contains('block')));
+    }
+    await tester.tap(find.byType(CheckboxListTile).last);
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<CheckboxListTile>(find.byType(CheckboxListTile).first)
+            .value,
+        false);
+    expect(
+        tester
+            .widget<CheckboxListTile>(find.byType(CheckboxListTile).last)
+            .value,
+        true);
   });
 
   testWidgets('separate set markers preserve their values and history labels',

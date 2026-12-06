@@ -306,7 +306,7 @@ WorkoutDraftRestoreResult reconcileWorkoutDrafts({
         : WorkoutDraftRestoreKind.server,
     draft: selected,
     message: differs
-        ? 'Recovered the newest draft; another device or tab also saved progress.'
+        ? 'Restored the latest progress; another device or tab also saved progress.'
         : 'Restored saved workout progress.',
   );
 }

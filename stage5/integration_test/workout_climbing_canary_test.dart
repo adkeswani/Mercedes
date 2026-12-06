@@ -48,8 +48,7 @@ void main() {
     final waits = _waits(tester);
     await _login(tester, waits);
     _router(tester).go('/workouts/new');
-    await _wait(
-        tester, waits, find.text('New Workout Template'), 'creation form');
+    await _wait(tester, waits, find.text('New Workout'), 'creation form');
     await waits.runStep(
         'name climbing workout',
         () => tester.enterText(find.widgetWithText(TextField, 'Workout Name'),

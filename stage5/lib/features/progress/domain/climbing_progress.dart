@@ -144,7 +144,7 @@ class ClimbingSession {
   final String? programName;
   String get programLabel => programId == null
       ? 'Independent workout'
-      : programName ?? 'Program details unavailable ($programId)';
+      : programName ?? 'Program details unavailable';
   final WorkoutType workoutType;
   (String, String) get selectionKey => (athleteId, instanceId);
   final String templateId;
@@ -155,8 +155,7 @@ class ClimbingSession {
   final List<CircuitPerformance> circuits;
   final int unrecordedBlocks;
   final int legacyRoutes;
-  String get sourceLabel =>
-      '$workoutName ${calendarDate(date)} - version $version';
+  String get sourceLabel => '$workoutName ${calendarDate(date)}';
   int? get recordedClimbs => climbs.isEmpty
       ? null
       : climbs.fold<int>(0, (sum, entry) => sum + entry.count);

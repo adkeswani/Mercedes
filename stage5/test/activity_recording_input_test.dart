@@ -210,7 +210,16 @@ void main() {
     legacy.validateForBlock(block);
     expect(legacy.setResults, isNull);
     expect(initialActivityInput(block, activity, legacy)['setInputs'], isNull);
-    expect(legacy.recordedSetSummary, contains('individual sets not recorded'));
+    expect(legacy.recordedSetSummary,
+        contains('individual sets were not recorded'));
+    expect(legacy.recordedSetSummary, startsWith('Recorded together'));
+    expect(
+        ExerciseActual(
+                exerciseId: activity.exerciseId,
+                mode: ExerciseMode.reps,
+                reps: 8)
+            .recordedSetSummary,
+        isNot(contains('null')));
     final restoredDraft = {
       'legacyAggregate': true,
       'setInputs': [

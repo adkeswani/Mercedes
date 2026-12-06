@@ -243,7 +243,8 @@ void main() {
       loadError: StateError('test load failure'),
     ));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Could not load instructions:'), findsOneWidget);
+    expect(find.text('Could not load instructions. Please try again.'),
+        findsOneWidget);
   });
 
   testWidgets(

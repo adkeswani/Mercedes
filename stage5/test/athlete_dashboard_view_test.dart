@@ -112,7 +112,10 @@ void main() {
     expect(find.text('Begin'), findsNothing);
     await tester.tap(find.byTooltip('Unable to load saved progress. Retry'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('progress unavailable'), findsOneWidget);
+    expect(find.textContaining('progress unavailable'), findsNothing);
+    expect(
+        find.textContaining('Unable to load saved progress. Please try again.'),
+        findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
     expect(attempts, 2);
   });

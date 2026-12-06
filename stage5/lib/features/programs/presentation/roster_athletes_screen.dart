@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/domain/user_profile.dart';
 import 'package:stage5/features/auth/presentation/app_entry_providers.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
@@ -79,7 +80,8 @@ class _RosterAthletesScreenState extends ConsumerState<RosterAthletesScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _searchError = 'Search failed: $e';
+          _searchError = userFacingError(e,
+              fallback: 'Could not search for athletes. Please try again.');
           _isSearching = false;
         });
       }
@@ -208,7 +210,10 @@ class _RosterAthletesScreenState extends ConsumerState<RosterAthletesScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to enroll: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback:
+                      'Could not enroll the athlete. Please try again.'))),
         );
       }
     }
@@ -259,7 +264,10 @@ class _RosterAthletesScreenState extends ConsumerState<RosterAthletesScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to remove: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback:
+                      'Could not remove the athlete. Please try again.'))),
         );
       }
     }
@@ -381,7 +389,8 @@ class _RosterAthletesScreenState extends ConsumerState<RosterAthletesScreen> {
                   markBrowserSmokeSurfaceFailure('trainer-clients', 'error');
                 });
               }
-              return Text('Error: $e');
+              return Text(userFacingError(e,
+                  fallback: 'Could not load your roster. Please try again.'));
             },
           ),
         ],
@@ -427,7 +436,7 @@ class _AthleteRow extends ConsumerWidget {
             }
           });
         }
-        final baseName = profile?.displayName ?? athleteId;
+        final baseName = profile?.displayName ?? 'Athlete';
         final displayName = isSelf ? '$baseName (You)' : baseName;
         final username = profile?.username;
 

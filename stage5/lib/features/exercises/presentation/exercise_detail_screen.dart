@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/exercises/domain/exercise_template.dart';
 import 'package:stage5/features/exercises/presentation/exercise_media_widgets.dart';
@@ -40,6 +41,13 @@ class ExerciseDetailScreen extends ConsumerWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+                child: Text(userFacingError(snapshot.error!,
+                    stackTrace: snapshot.stackTrace,
+                    fallback:
+                        'Could not load instructions. Please try again.')));
           }
           final exercise = snapshot.data;
           if (exercise == null) {

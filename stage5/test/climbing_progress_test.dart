@@ -289,7 +289,7 @@ void main() {
       expect(first.programLabel, 'Plan');
       expect(progressSession().programLabel, 'Independent workout');
       expect(progressSession(programId: 'unavailable').programLabel,
-          'Program details unavailable (unavailable)');
+          'Program details unavailable');
       expect(progressProgramId(progressInstance()), isNull);
       expect(
         progressProgramId(progressInstance(programInstanceId: 'assignment')),

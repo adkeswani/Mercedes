@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/progress/domain/climbing_progress.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_providers.dart';
@@ -52,7 +53,9 @@ class _ClimbingProgressScreenState
       });
     } on ArgumentError catch (error) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message.toString())),
+        SnackBar(
+            content: Text(userFacingError(error,
+                fallback: 'Select a date range of 1 to 366 days.'))),
       );
     }
   }
@@ -164,7 +167,8 @@ class _ClimbingProgressScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Unable to load climbing progress'),
-                    Text('$error'),
+                    Text(userFacingError(error,
+                        fallback: 'Check your connection and try again.')),
                     TextButton(
                       onPressed: () =>
                           ref.invalidate(climbingProgressProvider(_range)),
@@ -582,7 +586,7 @@ class _CircuitTrends extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${group.first.$2.name} - workout version ${group.first.$1.version}',
+                    '${group.first.$1.workoutName} · ${group.first.$2.name}',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   for (final row in group.first.$2.prescription)

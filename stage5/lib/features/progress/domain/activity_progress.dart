@@ -42,17 +42,16 @@ class ActivityObservation {
       setIndex == null ? null : actual!.setResults![setIndex!];
   String get recordingLabel => setIndex == null
       ? (actual?.reps != null
-          ? 'Legacy aggregate (individual sets not recorded)'
+          ? 'Recorded together (individual sets were not recorded)'
           : '')
       : 'Set ${setIndex! + 1}';
 
   DateTime get date => instance.completedAt!.toLocal();
-  String get name => slot.exerciseName ?? slot.exerciseId;
+  String get name => slot.exerciseName ?? 'Exercise';
   String get programLabel => progressProgramId(instance) == null
       ? 'Independent workouts'
       : programName ?? 'Program details unavailable';
-  String get sourceLabel => '$programLabel / $workoutName / $name '
-      '(version ${instance.workoutTemplateVersion}, block ${block.sortOrder + 1}, activity ${slot.sortOrder + 1})';
+  String get sourceLabel => '$programLabel / $workoutName / $name';
   ActivitySelectionKey get selectionKey => (
         instance.athleteId,
         progressProgramId(instance),

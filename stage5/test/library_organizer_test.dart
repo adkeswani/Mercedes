@@ -191,6 +191,25 @@ void main() {
     expect(savedTags, ['Strength', 'Power']);
     expect(savedFolder, 'strength');
     expect(savedClient, 'athlete');
+    for (final entry in {
+      List.generate(maxLibraryTags + 1, (index) => 'Tag $index').join(','):
+          'Use up to $maxLibraryTags tags per item.',
+      'x' * (maxLibraryTagLength + 1):
+          'Keep each tag to $maxLibraryTagLength characters or fewer.',
+    }.entries) {
+      await tester.tap(find.byTooltip('Organize Client Plan'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Tags'), entry.key);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(find.textContaining('ArgumentError'), findsNothing);
+      expect(savedTags, ['Strength', 'Power']);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('drags an item onto a folder header to move it there',
@@ -280,7 +299,8 @@ void main() {
                 isWeb: true,
                 data: 'item',
                 feedback: const Material(child: Text('dragging')),
-                childWhenDragging: const Opacity(opacity: 0.4, child: Text('Mobility')),
+                childWhenDragging:
+                    const Opacity(opacity: 0.4, child: Text('Mobility')),
                 child: const Text('Mobility'),
               ),
             ],
@@ -293,7 +313,8 @@ void main() {
     expect(find.byType(Draggable<String>), findsOneWidget);
     expect(find.byType(LongPressDraggable<String>), findsNothing);
 
-    final gesture = await tester.startGesture(tester.getCenter(find.text('Mobility')));
+    final gesture =
+        await tester.startGesture(tester.getCenter(find.text('Mobility')));
     await gesture.moveTo(tester.getCenter(find.text('target')));
     await tester.pump();
     await gesture.up();

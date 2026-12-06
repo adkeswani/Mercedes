@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/browser_smoke_status.dart';
 import 'package:stage5/core/release_canary_config.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/library/domain/library_metadata.dart';
@@ -110,7 +111,8 @@ class ProgramListScreen extends ConsumerWidget {
             },
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => LibraryLoadError(
-              message: 'Could not load folders: $error',
+              message: userFacingError(error,
+                  fallback: 'Could not load folders. Please try again.'),
               onRetry: () => ref.invalidate(programFoldersProvider),
             ),
           );
@@ -123,7 +125,8 @@ class ProgramListScreen extends ConsumerWidget {
             });
           }
           return LibraryLoadError(
-            message: 'Could not load programs: $e',
+            message: userFacingError(e,
+                fallback: 'Could not load programs. Please try again.'),
             onRetry: () => ref.invalidate(programsProvider),
           );
         },
@@ -238,7 +241,9 @@ class _ProgramTile extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Failed to copy: $e')));
+        ).showSnackBar(SnackBar(
+            content: Text(userFacingError(e,
+                fallback: 'Could not copy the program. Please try again.'))));
       }
     }
   }

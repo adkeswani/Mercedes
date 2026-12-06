@@ -52,8 +52,11 @@ void main() {
         progressInstance(actuals: [actual]), version,
         workoutName: 'Workout');
     expect(legacy, hasLength(1));
-    expect(
-        legacy.single.recordingLabel, contains('individual sets not recorded'));
+    expect(legacy.single.recordingLabel,
+        contains('individual sets were not recorded'));
+    expect(legacy.single.sourceLabel,
+        'Independent workouts / Workout / Bench press');
+    expect(legacy.single.recordingLabel, isNot(contains('Legacy')));
   });
 
   test(

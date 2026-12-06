@@ -105,7 +105,7 @@ void main() {
 
       await pumpPrograms(tester, Stream.value(const []));
       await tester.pumpAndSettle();
-      expect(find.textContaining('No program instances yet'), findsOneWidget);
+      expect(find.textContaining('No programs yet'), findsOneWidget);
 
       await pumpPrograms(
         tester,
@@ -116,7 +116,7 @@ void main() {
         find.textContaining('Unable to load your programs'),
         findsOneWidget,
       );
-      expect(find.textContaining('permission-denied'), findsOneWidget);
+      expect(find.textContaining('permission-denied'), findsNothing);
 
       await pumpPrograms(tester, Stream.value([_programInstance()]));
       await tester.pumpAndSettle();
@@ -147,7 +147,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Unable to import legacy program assignments'),
+        find.textContaining('Unable to load your assigned programs'),
         findsOneWidget,
       );
 
@@ -178,7 +178,7 @@ void main() {
         find.textContaining('Unable to load workout history'),
         findsOneWidget,
       );
-      expect(find.textContaining('permission-denied'), findsOneWidget);
+      expect(find.textContaining('permission-denied'), findsNothing);
 
       await pumpHistory(tester, Stream.value([_completedWorkout()]));
       await tester.pumpAndSettle();
@@ -300,7 +300,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('permission-denied'), findsOneWidget);
+    expect(find.textContaining('permission-denied'), findsNothing);
+    expect(find.textContaining('Could not load the calendar'), findsOneWidget);
   });
 
   testWidgets('calendar resolves workout template names', (tester) async {

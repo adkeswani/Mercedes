@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/workouts/presentation/workout_providers.dart';
 
@@ -70,7 +71,7 @@ Future<WorkoutDeleteResult> confirmAndDeleteWorkout({
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: const Text('Delete workout template?'),
+      title: const Text('Delete workout?'),
       content: Text(
         'Are you sure you want to delete "$workoutName"? '
         'This action cannot be undone.',
@@ -140,8 +141,10 @@ void _showDeleteError(
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        'Could not delete $workoutName. Check your connection and permissions, '
-        'then try again. ${result.error}',
+        userFacingError(result.error!,
+            fallback:
+                'Could not delete $workoutName. Check that you have access '
+                'and try again.'),
       ),
     ),
   );

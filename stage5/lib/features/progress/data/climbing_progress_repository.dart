@@ -59,11 +59,10 @@ class ClimbingProgressRepository {
         try {
           final program = await programs.getById(programId);
           programTitles[programId] =
-              program?.name ?? 'Program details unavailable ($programId)';
+              program?.name ?? 'Program details unavailable';
         } on FirebaseException catch (error) {
           if (error.code != 'permission-denied') rethrow;
-          programTitles[programId] =
-              'Program name unavailable (access restricted: $programId)';
+          programTitles[programId] = 'Program details are not shared with you';
         }
       }
       final session = ClimbingSession.fromWorkout(

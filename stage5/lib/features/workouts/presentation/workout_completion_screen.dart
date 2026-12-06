@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
 import 'package:stage5/features/exercises/domain/exercise_template.dart';
 import 'package:stage5/features/exercises/presentation/exercise_media_widgets.dart';
@@ -240,7 +241,8 @@ class _WorkoutCompletionScreenState
       if (mounted && generation == _loadGeneration) {
         setState(() {
           _loadState = _WorkoutLoadState.error;
-          _loadMessage = error.toString();
+          _loadMessage = _workoutError(error,
+              fallback: 'Check your connection and try again.');
           _hasVersionConflict = error is WorkoutVersionChanged;
           _restoring = false;
         });
@@ -370,7 +372,7 @@ class _WorkoutCompletionScreenState
               _notesController.text = authoritative.athleteNotes ?? '';
               _restoring = false;
               _recoveryMessage =
-                  'Another tab saved newer progress. Its draft was restored.';
+                  'Another tab saved newer progress. That progress was restored.';
             }
         }
       });
@@ -383,7 +385,8 @@ class _WorkoutCompletionScreenState
         setState(() {
           _saveState = _DraftSaveState.failed;
           _hasVersionConflict = error is WorkoutVersionChanged;
-          _recoveryMessage = 'Progress could not be saved: $error';
+          _recoveryMessage = _workoutError(error,
+              fallback: 'Progress could not be saved. Please try again.');
         });
       }
     }
@@ -453,11 +456,17 @@ class _WorkoutCompletionScreenState
         if (e is WorkoutVersionChanged) {
           setState(() {
             _hasVersionConflict = true;
-            _recoveryMessage = e.toString();
+            _recoveryMessage = _workoutError(e,
+                fallback: 'This workout has changed. Please reopen it.');
           });
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e')),
+          SnackBar(
+              content: Text(
+                  _workoutError(e,
+                      fallback:
+                          'Could not complete the workout. Check your recorded results and try again.'),
+                  key: const Key('workout-completion-error'))),
         );
       }
     } finally {
@@ -541,7 +550,7 @@ class _WorkoutCompletionScreenState
                     if (_hasVersionConflict)
                       TextButton(
                         onPressed: _discardChangedDraft,
-                        child: const Text('Discard device draft'),
+                        child: const Text('Discard device progress'),
                       ),
                     TextButton(
                       onPressed: () => setState(() => _recoveryMessage = null),
@@ -872,7 +881,7 @@ class _WorkoutCompletionScreenState
                 if (_hasVersionConflict)
                   TextButton(
                     onPressed: _discardChangedDraft,
-                    child: const Text('Discard device draft'),
+                    child: const Text('Discard device progress'),
                   ),
               ],
             ],
@@ -897,8 +906,8 @@ class _WorkoutCompletionScreenState
         title: const Text('Discard device progress?'),
         content: const Text(
           'This removes only the progress saved on this device for the old '
-          'workout version. You can then open the updated workout. '
-          'Any server-saved progress is kept.',
+          'workout. You can then open the updated workout. '
+          'Progress saved to your account is kept.',
         ),
         actions: [
           TextButton(
@@ -941,7 +950,10 @@ class _WorkoutCompletionScreenState
     } catch (error) {
       if (mounted && widget.instanceId == instanceId) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not discard device draft: $error')),
+          SnackBar(
+              content: Text(userFacingError(error,
+                  fallback:
+                      'Could not discard device progress. Please try again.'))),
         );
       }
     }
@@ -980,6 +992,39 @@ class _WorkoutCompletionScreenState
       ClimbingCircuitBlock() || FreeClimbingBlock() => null,
     };
   }
+}
+
+String _workoutError(Object error, {required String fallback}) {
+  if (error is WorkoutVersionChanged) {
+    fallback =
+        'This workout has changed. Progress saved on this device is kept. '
+        'Discard device progress to open the updated workout.';
+  } else if (error is FormatException &&
+      error.message ==
+          'An exercise supports at most 50 sets. Ask the trainer to reduce the '
+              'prescription to 50 or fewer sets, or correct the saved set rows.') {
+    fallback = 'An exercise can have up to 50 sets. Ask the trainer to reduce '
+        'the number of sets, or correct your recorded sets.';
+  } else if (error is ArgumentError &&
+      error.message ==
+          'Verify the legacy aggregate and confirm the recorded sets.') {
+    fallback = 'Enter and confirm the sets you completed before finishing.';
+  } else if (error is ArgumentError &&
+      error.message is String &&
+      (error.message as String)
+          .startsWith('Enter a positive whole number of attempts for ')) {
+    fallback = 'Enter a positive whole number of attempts for each climb.';
+  } else if (error is FormatException &&
+      RegExp(r'^(Set reps|Set weight \(lb\)|Sets|Reps|Weight \(lb\)|Duration|Rounds|Attempts) must be a whole number of [01] or more\.$')
+          .hasMatch(error.message)) {
+    fallback = 'Enter a whole number for each recorded result. '
+        'Reps must be at least 1; weight, duration and rounds can be 0.';
+  } else if (error is StateError &&
+      error.message == 'session storage unavailable') {
+    fallback = 'Could not access saved progress on this device. '
+        'Allow this site to save data, then try again.';
+  }
+  return userFacingError(error, fallback: fallback);
 }
 
 /// Human-readable summary of a slot's prescribed sets/reps/duration/weight.
@@ -1275,7 +1320,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
                 children: [
                   Expanded(
                     child: Text(
-                      slot.exerciseName ?? slot.exerciseId,
+                      slot.exerciseName ?? 'Exercise',
                       style: theme.textTheme.titleSmall,
                     ),
                   ),
@@ -1315,7 +1360,10 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
                     ),
                   ),
                 ),
-                error: (error, stackTrace) => const SizedBox.shrink(),
+                error: (error, stackTrace) => Text(userFacingError(error,
+                    stackTrace: stackTrace,
+                    fallback:
+                        'Exercise details could not be loaded. Please try again.')),
               ),
               if (widget.recordingEnabled) ...[
                 const SizedBox(height: 12),
@@ -1347,7 +1395,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
                 const SizedBox(height: 8),
                 ExerciseNoteWidget(
                   exerciseTemplateId: slot.exerciseId,
-                  exerciseName: slot.exerciseName ?? slot.exerciseId,
+                  exerciseName: slot.exerciseName ?? 'Exercise',
                 ),
               ],
             ],
@@ -1442,8 +1490,8 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
     }
     return Column(children: [
       if (_legacyDraft)
-        const Text('Legacy aggregate draft restored as one editable set. '
-            'Verify it and add the other sets before completing.'),
+        const Text('Individual sets were not recorded in this saved progress. '
+            'Enter and confirm the sets you completed before finishing.'),
       if (_legacyDraft)
         TextButton(
           onPressed: () {
@@ -1542,7 +1590,10 @@ class _ClimbingExerciseContent extends ConsumerWidget {
             padding: EdgeInsets.all(8),
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
-          error: (_, __) => const Text('Exercise details could not be loaded'),
+          error: (error, stackTrace) => Text(userFacingError(error,
+              stackTrace: stackTrace,
+              fallback:
+                  'Exercise details could not be loaded. Please try again.')),
         ),
       ],
     );

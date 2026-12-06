@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/data/user_profile_repository.dart';
 import 'package:stage5/features/auth/presentation/app_entry_providers.dart';
 import 'package:stage5/features/auth/presentation/auth_providers.dart';
@@ -68,7 +69,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       if (!mounted) return;
       setState(() {
         _isChecking = false;
-        _availabilityMessage = 'Could not check availability';
+        _availabilityMessage = userFacingError(e,
+            fallback: 'Could not check availability. Please try again.');
       });
     }
   }
@@ -101,7 +103,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       setState(() => _isClaiming = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          SnackBar(
+              content: Text(userFacingError(e,
+                  fallback: 'Could not save your profile. Please try again.'))),
         );
       }
     }

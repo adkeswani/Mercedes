@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/athlete_dashboard/domain/athlete_activity_event.dart';
 import 'package:stage5/features/athlete_dashboard/presentation/athlete_dashboard_providers.dart';
 import 'package:stage5/features/programs/presentation/program_providers.dart';
@@ -275,7 +276,8 @@ class _FeedError extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 4),
-            Text('$error'),
+            Text(userFacingError(error,
+                fallback: 'Check your connection and try again.')),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -450,8 +452,9 @@ class _TodaysWorkoutTile extends ConsumerWidget {
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(
-                                'Unable to load saved progress: ${savedDraft!.error}'),
+                            content: Text(userFacingError(savedDraft!.error!,
+                                fallback:
+                                    'Unable to load saved progress. Please try again.')),
                           ),
                         );
                         ref.invalidate(progressProvider);

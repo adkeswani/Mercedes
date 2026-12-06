@@ -54,10 +54,10 @@ class ActivityProgressRepository {
         try {
           programTitles[programId] =
               (await programs.getById(programId))?.name ??
-                  'Program details unavailable ($programId)';
+                  'Program details unavailable';
         } on FirebaseException catch (error) {
           if (error.code != 'permission-denied') rethrow;
-          programTitles[programId] = 'Program access restricted ($programId)';
+          programTitles[programId] = 'Program details are not shared with you';
         }
       }
       observations.addAll(ActivityObservation.fromWorkout(
