@@ -817,6 +817,23 @@ $workspaceSeedBody = @{
                     storageFormat = @{
                         stringValue = 'typedWorkoutBlocksV1'
                     }
+                    # Match published typed-version pins: per-set completion
+                    # rules resolve each slot's prescription through its block.
+                    publishState = @{ stringValue = 'published' }
+                    blockCount = @{ integerValue = '4' }
+                    slotCount = @{ integerValue = '4' }
+                    blockIds = @{ arrayValue = @{ values = @(
+                        @{ stringValue = 'block-standard' },
+                        @{ stringValue = 'block-timed' },
+                        @{ stringValue = 'block-climbing' },
+                        @{ stringValue = 'block-amrap' }
+                    ) } }
+                    slotIds = @{ arrayValue = @{ values = @(
+                        @{ stringValue = 'slot-standard' },
+                        @{ stringValue = 'slot-timed' },
+                        @{ stringValue = 'slot-climbing' },
+                        @{ stringValue = 'slot-amrap' }
+                    ) } }
                     blocks = @{
                         arrayValue = @{
                             values = @(
@@ -955,6 +972,8 @@ $workspaceSeedBody = @{
                                             slotId = @{
                                                 stringValue = 'slot-standard'
                                             }
+                                            blockSortOrder = @{ integerValue = '0' }
+                                            slotOrder = @{ integerValue = '0' }
                                             blockId = @{
                                                 stringValue = 'block-standard'
                                             }
@@ -999,6 +1018,8 @@ $workspaceSeedBody = @{
                                             slotId = @{
                                                 stringValue = 'slot-timed'
                                             }
+                                            blockSortOrder = @{ integerValue = '1' }
+                                            slotOrder = @{ integerValue = '1' }
                                             blockId = @{
                                                 stringValue = 'block-timed'
                                             }
@@ -1034,6 +1055,8 @@ $workspaceSeedBody = @{
                                             slotId = @{
                                                 stringValue = 'slot-climbing'
                                             }
+                                            blockSortOrder = @{ integerValue = '2' }
+                                            slotOrder = @{ integerValue = '2' }
                                             blockId = @{
                                                 stringValue = 'block-climbing'
                                             }
@@ -1066,6 +1089,8 @@ $workspaceSeedBody = @{
                                             slotId = @{
                                                 stringValue = 'slot-amrap'
                                             }
+                                            blockSortOrder = @{ integerValue = '3' }
+                                            slotOrder = @{ integerValue = '3' }
                                             blockId = @{
                                                 stringValue = 'block-amrap'
                                             }

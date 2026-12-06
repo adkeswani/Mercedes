@@ -102,6 +102,19 @@ void main() {
             await tester.enterText(reps.at(i), '${10 - i}');
             await tester.enterText(weight.at(i), '${20 + i * 5}');
           }
+          // Finish the web text-input session before opening the timer dialog.
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pump();
+          for (var i = 0; i < 3; i++) {
+            expect(
+              tester.widget<TextField>(reps.at(i)).controller!.text,
+              '${10 - i}',
+            );
+            expect(
+              tester.widget<TextField>(weight.at(i)).controller!.text,
+              '${20 + i * 5}',
+            );
+          }
         },
       );
 
@@ -346,7 +359,15 @@ Future<void> _waitForAbsent(
   return waits.waitForCondition(
     condition: step,
     isSatisfied: () => finder.evaluate().isEmpty,
-    pump: () => tester.pump(const Duration(milliseconds: 100)),
+    pump: () async {
+      await tester.pump(const Duration(milliseconds: 100));
+      final errors = find.textContaining('Failed:');
+      expect(
+        errors,
+        findsNothing,
+        reason: errors.evaluate().map((e) => (e.widget as Text).data).join(),
+      );
+    },
     timeout: timeout,
     details: () => 'Visible text: ${_visibleText()}',
   );

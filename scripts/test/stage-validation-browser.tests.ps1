@@ -39,6 +39,38 @@ $fixtureErrors = $null
 $fixtureAst = [System.Management.Automation.Language.Parser]::ParseInput(
     $browserSmokeSource, [ref]$fixtureTokens, [ref]$fixtureErrors
 )
+$exerciseVersionAst = $fixtureAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.HashtableAst] -and
+        @($node.KeyValuePairs | Where-Object {
+            $_.Item1.Extent.Text -in @('versionNumber', 'storageFormat', 'blocks', 'slots')
+        }).Count -eq 4
+}, $true)
+Assert-True -Condition ($null -ne $exerciseVersionAst) `
+    -Message 'Exercise-types version fixture was not found.'
+$seedTimestamp = '2026-12-06T12:00:00Z'
+$exerciseTemplateId = 'press'
+$timedExerciseTemplateId = 'hold'
+$climbingExerciseTemplateId = 'boulder'
+$amrapExerciseTemplateId = 'rounds'
+$exerciseVersion = & ([scriptblock]::Create($exerciseVersionAst.Extent.Text))
+$blocks = $exerciseVersion.blocks.arrayValue.values
+$slots = $exerciseVersion.slots.arrayValue.values
+Assert-True -Condition (
+    $exerciseVersion.publishState.stringValue -eq 'published' -and
+    [int]$exerciseVersion.blockCount.integerValue -eq $blocks.Count -and
+    [int]$exerciseVersion.slotCount.integerValue -eq $slots.Count
+) -Message 'Exercise-types fixture must use the canonical published typed-version header.'
+for ($i = 0; $i -lt $slots.Count; $i++) {
+    $slot = $slots[$i].mapValue.fields
+    $block = $blocks[[int]$slot.blockSortOrder.integerValue].mapValue.fields
+    Assert-True -Condition (
+        [int]$slot.slotOrder.integerValue -eq $i -and
+        $slot.blockId.stringValue -eq $block.blockId.stringValue -and
+        $slot.slotId.stringValue -eq $exerciseVersion.slotIds.arrayValue.values[$i].stringValue -and
+        $block.blockId.stringValue -eq $exerciseVersion.blockIds.arrayValue.values[$i].stringValue
+    ) -Message 'Exercise-types pins must resolve to their declared blocks for per-set rule validation.'
+}
 $historyAssignment = $fixtureAst.Find({
     param($node)
     $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and

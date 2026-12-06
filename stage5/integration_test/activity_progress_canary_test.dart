@@ -124,8 +124,21 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(complete);
       });
-      await wait(
-          'completed confirmation', find.textContaining('Workout completed'));
+      await waits.waitForCondition(
+        condition: 'completed confirmation',
+        isSatisfied: () =>
+            find.textContaining('Workout completed').evaluate().isNotEmpty,
+        pump: () async {
+          await tester.pump(const Duration(milliseconds: 100));
+          final errors = find.textContaining('Failed:');
+          expect(
+            errors,
+            findsNothing,
+            reason:
+                errors.evaluate().map((e) => (e.widget as Text).data).join(),
+          );
+        },
+      );
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
     }
