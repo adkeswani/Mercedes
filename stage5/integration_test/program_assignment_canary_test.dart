@@ -19,10 +19,12 @@ import 'package:stage5/features/workouts/data/workout_template_repository.dart';
 import 'package:stage5/features/workouts/domain/workout_completion_draft.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
 import 'package:stage5/features/workouts/domain/workout_template.dart';
+import 'package:stage5/features/workouts/presentation/schedule_assignment_screen.dart';
 import 'package:stage5/features/workouts/presentation/workout_completion_screen.dart';
 import 'package:stage5/main.dart' as app;
 
 import 'support/browser_test_wait.dart';
+import 'support/list_test_utils.dart';
 
 const _testFile = 'integration_test/program_assignment_canary_test.dart';
 const _artifactPath = String.fromEnvironment(
@@ -168,6 +170,199 @@ void main() {
       );
     },
     skip: browserSmokeConfig.identityRole != BrowserSmokeIdentityRole.trainer,
+  );
+
+  testWidgets(
+    'athlete schedules an individual workout directly from the library',
+    (tester) async {
+      final waits = BrowserTestWaitContext(
+        identity: browserSmokeConfig.identityRole?.name ?? 'unconfigured',
+        testFile: _testFile,
+        artifactPath: _artifactPath,
+        currentRoute: () => _currentRoute(tester),
+      );
+      await startApp(tester, waits);
+      final context = tester.element(find.byKey(authenticatedAppEntryKey));
+      final container = ProviderScope.containerOf(context);
+      final uid = container.read(authStateProvider).value!.uid;
+      final db = FirebaseFirestore.instance;
+      final programs = ProgramRepository(firestore: db);
+      final workouts = WorkoutTemplateRepository(firestore: db);
+      final individualId = Program.individualWorkoutsId(uid);
+      final before = await programs.getById(individualId);
+      expect(
+        before,
+        isNull,
+        reason: 'Simply viewing the app must not create it',
+      );
+      final ordinaryIds = <String>[];
+      for (final name in ['Self', 'Individual workouts']) {
+        ordinaryIds.add(
+          await programs.create(
+            name: name,
+            type: ProgramType.personal,
+            userId: uid,
+          ),
+        );
+      }
+      final exerciseId = await ExerciseTemplateRepository(firestore: db).create(
+        name: 'Individual exercise',
+        description: 'Standalone scheduling',
+        instructions: 'Controlled repetitions',
+        userId: uid,
+      );
+      final workoutId = await workouts.create(
+        name: 'Individual library workout',
+        workoutType: WorkoutType.fullBody,
+        userId: uid,
+      );
+      await workouts.publishVersion(
+        templateId: workoutId,
+        userId: uid,
+        exercises: [
+          ExerciseSlot(
+            exerciseId: exerciseId,
+            exerciseName: 'Individual exercise',
+            sortOrder: 0,
+            mode: ExerciseMode.reps,
+            sets: 3,
+            reps: 10,
+          ),
+        ],
+      );
+      final router = GoRouter.of(context);
+      router.go('/workouts');
+      await _waitFor(
+        tester,
+        waits,
+        find.text('Individual library workout'),
+        step: 'owned workout appears in library',
+      );
+      await tester.pumpAndSettle();
+      final tile = find.ancestor(
+        of: find.text('Individual library workout'),
+        matching: find.byType(ListTile),
+      );
+      final schedule = find.descendant(
+        of: tile,
+        matching: find.byTooltip('Schedule workout'),
+      );
+      await tester.ensureVisible(schedule);
+      await tester.tap(schedule);
+      await _waitFor(
+        tester,
+        waits,
+        find.text('Individual library workout (v1)'),
+        step: 'library entrypoint preselects the published workout',
+      );
+      expect(await programs.getById(individualId), isNull);
+      router.pop();
+      await tester.pumpAndSettle();
+      await _waitFor(
+        tester,
+        waits,
+        find.text('Individual library workout'),
+        step: 'cancel returns to library',
+      );
+      expect(await programs.getById(individualId), isNull);
+      await tester.ensureVisible(schedule);
+      await tester.tap(schedule);
+      await _waitFor(
+        tester,
+        waits,
+        find.text('Individual library workout (v1)'),
+        step: 'reopen standalone scheduling',
+      );
+      await tester.pumpAndSettle();
+      final submit = find.text('Assign Workout');
+      final assignmentScroll = find
+          .descendant(
+            of: find.byType(ScheduleAssignmentScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await revealListTarget(tester, submit, scrollable: assignmentScroll);
+      await Scrollable.ensureVisible(tester.element(submit), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      final query = db
+          .collection('workoutInstances')
+          .where('athleteId', isEqualTo: uid)
+          .where('programId', isEqualTo: individualId);
+      var created = await query.get();
+      await waits.waitForCondition(
+        condition: 'athlete standalone scheduling persists under real rules',
+        isSatisfied: () => created.docs.isNotEmpty,
+        pump: () async {
+          created = await query.get();
+          await tester.pump(const Duration(milliseconds: 100));
+        },
+      );
+      expect(created.docs, hasLength(1));
+      await tester.pumpAndSettle();
+      expect(
+        created.docs.every(
+          (d) =>
+              d.data()['workoutTemplateId'] == workoutId &&
+              d.data()['workoutTemplateVersion'] == 1 &&
+              d.data()['programVersion'] == 0 &&
+              d.data()['athleteProgramInstanceId'] == null,
+        ),
+        isTrue,
+      );
+      final system = await programs.getById(individualId);
+      expect(system!.isIndividualWorkouts, isTrue);
+      for (final id in ordinaryIds) {
+        expect((await programs.getById(id))!.isSystem, isFalse);
+      }
+      await workouts.publishVersion(
+        templateId: workoutId,
+        userId: uid,
+        exercises: [
+          ExerciseSlot(
+            exerciseId: exerciseId,
+            exerciseName: 'Individual exercise',
+            sortOrder: 0,
+            mode: ExerciseMode.reps,
+            sets: 4,
+            reps: 12,
+          ),
+        ],
+      );
+      var propagated = false;
+      await waits.waitForCondition(
+        condition:
+            'individual instances preserve direct workout version propagation',
+        isSatisfied: () => propagated,
+        pump: () async {
+          final refreshed = await Future.wait(
+            created.docs.map((doc) => doc.reference.get()),
+          );
+          propagated = refreshed.every(
+            (doc) =>
+                doc.data()?['workoutTemplateVersion'] == 2 &&
+                doc.data()?['programId'] == individualId &&
+                doc.data()?['programVersion'] == 0,
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        },
+        timeout: const Duration(seconds: 30),
+      );
+      router.go('/schedule');
+      await _waitFor(
+        tester,
+        waits,
+        find.text('Individual workouts'),
+        step: 'calendar resolves the built-in name by its stored ID',
+      );
+      await waits.captureAfterAssertions(
+        'capture the individual workout calendar',
+        () async {
+          await binding.takeScreenshot('athlete-individual-workouts-calendar');
+        },
+      );
+    },
+    skip: browserSmokeConfig.identityRole != BrowserSmokeIdentityRole.athlete,
   );
 
   testWidgets(

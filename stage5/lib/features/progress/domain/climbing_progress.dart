@@ -1,4 +1,5 @@
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/workouts/data/workout_local_day.dart';
 import 'package:stage5/features/workouts/domain/climbing.dart';
 import 'package:stage5/features/workouts/domain/workout_instance.dart';
@@ -190,6 +191,7 @@ class ClimbingSession {
     WorkoutTemplateVersion version, {
     String workoutName = 'Workout',
     String? programName,
+    bool isIndividualWorkouts = false,
   }) {
     if (!instance.isCompleted || !instance.workoutType.isClimbing) return null;
     if (instance.workoutTemplateVersion != version.versionNumber) {
@@ -315,7 +317,10 @@ class ClimbingSession {
       instanceId: instance.id,
       athleteId: instance.athleteId,
       workoutName: workoutName,
-      programId: progressProgramId(instance),
+      programId: progressProgramId(
+        instance,
+        isIndividualWorkouts: isIndividualWorkouts,
+      ),
       programName: programName,
       workoutType: instance.workoutType,
       templateId: instance.workoutTemplateId,
@@ -330,9 +335,17 @@ class ClimbingSession {
   }
 }
 
-// Ad-hoc workouts also have a programId for authorization, not membership.
-String? progressProgramId(WorkoutInstance instance) =>
-    instance.resolvedProgramInstanceId != null || instance.programVersion > 0
+// Resolve the marker before treating a reserved reference as a grouping:
+// legacy ad-hoc instances in a colliding ordinary program stay independent.
+String? progressProgramId(
+  WorkoutInstance instance, {
+  bool isIndividualWorkouts = false,
+}) =>
+    instance.resolvedProgramInstanceId != null ||
+            instance.programVersion > 0 ||
+            (isIndividualWorkouts &&
+                instance.programId ==
+                    Program.individualWorkoutsId(instance.athleteId))
         ? instance.programId
         : null;
 

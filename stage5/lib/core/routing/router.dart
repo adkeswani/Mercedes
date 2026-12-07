@@ -157,6 +157,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           startInProgramMode: state.uri.queryParameters['mode'] == 'program',
           selfService: state.uri.queryParameters['selfService'] == 'true',
+          preselectedWorkoutId: state.uri.queryParameters['workoutId'],
         ),
       ),
       GoRoute(

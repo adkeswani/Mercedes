@@ -35,7 +35,8 @@ class EnrollmentRepository {
         'User $callerUserId is not the owner of program $programId',
       );
     }
-    if (data['type'] != ProgramType.assignable.name) {
+    if (data['systemKind'] != null ||
+        data['type'] != ProgramType.assignable.name) {
       throw StateError('Program $programId is not assignable');
     }
     if (requireActiveRelationship && athleteId != callerUserId) {

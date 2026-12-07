@@ -41,6 +41,7 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
   ProgramType _programType = ProgramType.assignable;
   bool _isLoading = false;
   bool _didLoad = false;
+  bool _isSystem = false;
   String? _ownerId;
   String? _folderId;
 
@@ -66,6 +67,10 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
     final repo = ref.read(programRepositoryProvider);
     final program = await repo.getById(widget.programId!);
     if (program == null || !mounted) return;
+    if (program.isSystem) {
+      setState(() => _isSystem = true);
+      return;
+    }
 
     _nameController.text = program.name;
     _descriptionController.text = program.description ?? '';
@@ -619,6 +624,15 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
   Widget build(BuildContext context) {
     if (widget.isEditing && !_didLoad) {
       _loadExisting();
+    }
+    if (_isSystem) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Individual workouts')),
+        body: const Center(
+          child:
+              Text('Schedule individual workouts from your Workout Library.'),
+        ),
+      );
     }
 
     final workouts = ref.watch(programDraftProvider);

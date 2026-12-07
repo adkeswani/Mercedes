@@ -28,6 +28,50 @@ class ProgramRepository {
     if (ownerId != userId) {
       throw StateError('User $userId is not the owner of program $programId');
     }
+    if (doc.data()?['systemKind'] != null) {
+      throw StateError('System scheduling containers cannot be edited');
+    }
+  }
+
+  /// Created only on submission of standalone scheduling, never on a read.
+  /// A transaction retries concurrent creation and never replaces a collision.
+  Future<String> ensureIndividualWorkouts(String userId) async {
+    final id = Program.individualWorkoutsId(userId);
+    final reference = _collection.doc(id);
+    return _firestore.runTransaction((transaction) async {
+      final existing = await transaction.get(reference);
+      if (existing.exists) {
+        final data = existing.data()!;
+        if (data['ownerId'] != userId ||
+            data['systemKind'] != Program.individualWorkoutsKind ||
+            data['type'] != ProgramType.personal.name ||
+            data['name'] != 'Individual workouts' ||
+            data['status'] != ProgramStatus.published.name ||
+            data['createdBy'] != userId ||
+            data['currentVersion'] != 0 ||
+            data['deletedAt'] != null) {
+          throw StateError(
+            'Individual workouts container ownership or ID collision',
+          );
+        }
+        return id;
+      }
+      transaction.set(reference, {
+        'name': 'Individual workouts',
+        'ownerId': userId,
+        'systemKind': Program.individualWorkoutsKind,
+        'type': ProgramType.personal.name,
+        'status': ProgramStatus.published.name,
+        'currentVersion': 0,
+        'createdBy': userId,
+        'updatedBy': userId,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'deletedAt': null,
+        'deletedBy': null,
+      });
+      return id;
+    });
   }
 
   /// Streams all non-deleted programs owned by [userId],
@@ -37,11 +81,13 @@ class ProgramRepository {
         .where('ownerId', isEqualTo: userId)
         .where('deletedAt', isNull: true)
         .orderBy('updatedAt', descending: true)
-        .limit(maxLibraryItemsPerView)
+        .limit(maxLibraryItemsPerView + 1)
         .snapshots()
         .map(
           (snapshot) => snapshot.docs
               .map((doc) => _headerFromMap(doc.data(), doc.id))
+              .where((program) => !program.isSystem)
+              .take(maxLibraryItemsPerView)
               .toList(),
         );
   }
@@ -52,6 +98,23 @@ class ProgramRepository {
     if (!doc.exists || doc.data() == null) return null;
     final program = _headerFromMap(doc.data()!, doc.id);
     return program.isDeleted ? null : program;
+  }
+
+  Stream<Program?> watchIndividualWorkouts(String userId) {
+    return _collection
+        .doc(Program.individualWorkoutsId(userId))
+        .snapshots()
+        .map(
+      (snapshot) {
+        if (!snapshot.exists) {
+          return null;
+        }
+        final program = _headerFromMap(snapshot.data()!, snapshot.id);
+        return program.isIndividualWorkouts && !program.isDeleted
+            ? program
+            : null;
+      },
+    );
   }
 
   /// Creates a new program. Returns the generated document ID.
@@ -327,6 +390,9 @@ class ProgramRepository {
     if (source == null) {
       throw StateError('Source program $sourceProgramId not found');
     }
+    if (source.isSystem) {
+      throw StateError('System scheduling containers cannot be copied');
+    }
 
     // Create the new program header as a draft
     final newId = await create(
@@ -371,6 +437,7 @@ class ProgramRepository {
   Program _headerFromMap(Map<String, dynamic> data, String id) {
     return Program(
       id: id,
+      systemKind: data['systemKind'] as String?,
       name: data['name'] as String? ?? '',
       description: data['description'] as String?,
       ownerId: data['ownerId'] as String? ?? '',

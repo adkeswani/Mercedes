@@ -33,7 +33,24 @@ class Program with Auditable implements LibraryItem {
     this.loadStrategyId,
     this.deletedAt,
     this.deletedBy,
+    this.systemKind,
   });
+
+  static const individualWorkoutsKind = 'individualWorkouts';
+  static String individualWorkoutsId(String athleteId) =>
+      'individual-workouts-$athleteId';
+
+  /// Null for ordinary programs, including legacy programs named Self.
+  final String? systemKind;
+  bool get isIndividualWorkouts => systemKind == individualWorkoutsKind;
+  bool get isSystem => systemKind != null;
+
+  /// Disambiguates a user-named program without changing its stored name.
+  String get schedulingLabel => isIndividualWorkouts
+      ? 'Individual workouts'
+      : name == 'Individual workouts'
+          ? '$name (program)'
+          : name;
 
   final String id;
   final String name;
@@ -123,6 +140,7 @@ class Program with Auditable implements LibraryItem {
   }) {
     return Program(
       id: id ?? this.id,
+      systemKind: systemKind,
       name: name ?? this.name,
       description: description ?? this.description,
       ownerId: ownerId ?? this.ownerId,

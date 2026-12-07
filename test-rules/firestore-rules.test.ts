@@ -86,6 +86,151 @@ async function seedProgramWithEnrollment() {
   });
 }
 
+describe('Individual workouts', () => {
+  const id = `individual-workouts-${ATHLETE}`;
+  const container = () => ({
+    name: 'Individual workouts', ownerId: ATHLETE,
+    systemKind: 'individualWorkouts', type: 'personal',
+    status: 'published', currentVersion: 0,
+    createdBy: ATHLETE, updatedBy: ATHLETE,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    deletedAt: null, deletedBy: null,
+  });
+  const assignment = () => ({
+    programId: id, programOwnerId: ATHLETE, programVersion: 0,
+    athleteId: ATHLETE, assignedBy: ATHLETE,
+    workoutTemplateId: 'individual-workout', workoutTemplateVersion: 1,
+    workoutType: 'strength', status: 'scheduled',
+    scheduledDate: '2099-01-01', athleteProgramInstanceId: null,
+    programAssignmentId: null, programEntryId: null,
+  });
+  async function seedWorkout(overrides = {}, versionOverrides = {}) {
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      const ref = ctx.firestore().collection('workoutTemplates').doc('individual-workout');
+      await ref.set({
+        createdBy: ATHLETE, currentVersion: 1, workoutType: 'strength',
+        deletedAt: null, ...overrides,
+      });
+      await ref.collection('workoutTemplateVersions').doc('1').set({
+        versionNumber: 1, publishState: 'published', ...versionOverrides,
+      });
+    });
+  }
+
+  it('owner can lazily create once with concurrent transactions and schedule', async () => {
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    const ref = db.collection('programs').doc(id);
+    await assertSucceeds(ref.get()); // Read/cancel creates nothing.
+    expect((await ref.get()).exists).toBe(false);
+    await seedWorkout();
+    await Promise.all([1, 2].map(() => assertSucceeds(db.runTransaction(async tx => {
+      const existing = await tx.get(ref);
+      if (!existing.exists) tx.set(ref, container());
+    }))));
+    expect((await db.collection('programs').where('ownerId', '==', ATHLETE).get()).size).toBe(1);
+    await assertSucceeds(db.collection('workoutInstances').doc('single').set(assignment()));
+    const batch = db.batch();
+    for (let i = 0; i < 3; i++) {
+      batch.set(db.collection('workoutInstances').doc(`recurring-${i}`), {
+        ...assignment(), scheduledDate: `2099-01-0${i + 1}`,
+        isRecurrenceRoot: i === 0,
+        recurrenceRootId: i === 0 ? null : 'recurring-0',
+      });
+    }
+    await assertSucceeds(batch.commit());
+    await assertFails(testEnv.authenticatedContext(STRANGER).firestore()
+      .collection('programs').doc(id).get());
+  });
+
+  it('names are ordinary; marker conversion, foreign IDs and malformed containers fail', async () => {
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    for (const [index, name] of ['Self', 'Individual workouts'].entries()) {
+      const ref = db.collection('programs').doc(`ordinary-${index}`);
+      await assertSucceeds(ref.set({
+        name, ownerId: ATHLETE, type: 'personal', status: 'draft',
+        currentVersion: 0, createdBy: ATHLETE,
+      }));
+      await assertSucceeds(ref.update({ name: `${name} edited` }));
+      await assertFails(ref.update({ systemKind: 'individualWorkouts' }));
+    }
+    await assertFails(db.collection('programs').doc('wrong-id').set(container()));
+    await assertFails(testEnv.authenticatedContext(STRANGER).firestore()
+      .collection('programs').doc(id).set(container()));
+    for (const overrides of [
+      { type: 'assignable' }, { currentVersion: 1 }, { status: 'draft' },
+      { folderId: 'shared' }, { clientAthleteId: STRANGER },
+      { name: 'Self' }, { systemKind: 'unknown' },
+    ]) {
+      await assertFails(db.collection('programs').doc(id).set({ ...container(), ...overrides }));
+    }
+    await assertFails(db.collection('programs').doc(id).set({
+      name: 'Self', ownerId: ATHLETE, type: 'personal', createdBy: ATHLETE,
+    }));
+  });
+
+  it('enforces owner/published workout and self-assignment even with direct writes', async () => {
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    await assertSucceeds(db.collection('programs').doc(id).set(container()));
+    const ref = db.collection('workoutInstances').doc('single');
+    for (const overrides of [
+      { ownerId: STRANGER }, { currentVersion: 0 }, { deletedAt: new Date() },
+    ]) {
+      await seedWorkout(overrides);
+      await assertFails(ref.set(assignment()));
+    }
+    for (const state of ['draft', 'deleting']) {
+      await seedWorkout({}, { publishState: state });
+      await assertFails(ref.set(assignment()));
+    }
+    await seedWorkout();
+    for (const overrides of [
+      { athleteId: STRANGER }, { workoutTemplateVersion: 2 },
+      { workoutType: 'power' }, { programVersion: 1 },
+      { programAssignmentId: 'whole' }, { programEntryId: 'entry' },
+      { athleteProgramInstanceId: 'whole' },
+    ]) {
+      await assertFails(ref.set({ ...assignment(), ...overrides }));
+    }
+    await assertSucceeds(ref.set(assignment())); // Legacy createdBy fallback.
+  });
+
+  it('container cannot be edited, published, copied, deleted, enrolled or materialized', async () => {
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    const ref = db.collection('programs').doc(id);
+    await assertSucceeds(ref.set(container()));
+    for (const overrides of [
+      { name: 'Changed' }, { systemKind: deleteField() }, { type: 'assignable' },
+      { deletedAt: serverTimestamp() }, { tags: ['changed'] },
+    ]) await assertFails(ref.update(overrides));
+    await assertFails(ref.delete());
+    const publish = db.batch();
+    publish.set(ref.collection('programVersions').doc('1'), {
+      versionNumber: 1, entries: [], publishedAt: serverTimestamp(),
+    });
+    publish.update(ref, { currentVersion: 1 });
+    await assertFails(publish.commit());
+    await assertFails(db.collection('programs').doc('copy').set({
+      name: 'Copy', ownerId: ATHLETE, createdBy: ATHLETE, type: 'personal',
+      currentVersion: 0, provenance: {
+        sourceTemplateId: id, sourceOwnerId: ATHLETE, sourceVersion: 0,
+        copiedBy: ATHLETE, copiedAt: serverTimestamp(),
+      },
+    }));
+    await assertFails(db.collection('enrollments').doc(`${id}_${ATHLETE}`).set({
+      programId: id, athleteId: ATHLETE, addedBy: ATHLETE, status: 'active',
+    }));
+    await assertFails(db.collection('athleteProgramInstances').doc('whole').set({
+      sourceProgramId: id, sourceProgramVersion: 1, athleteOwnerId: ATHLETE,
+      assigningTrainerId: ATHLETE, relationshipMode: 'copied',
+      startDate: '2099-01-01', expectedEndDate: '2099-01-02', workoutCount: 1,
+      status: 'active', createdBy: ATHLETE, updatedBy: ATHLETE,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      linkedAt: null, unlinkedAt: null, unlinkReason: null,
+      deletedAt: null, deletedBy: null,
+    }));
+  });
+});
+
 describe('fifty exercise slots', () => {
   function manifest(count = 50) {
     const blocks = Array.from({length: count}, (_, i) => ({

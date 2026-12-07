@@ -5,6 +5,7 @@ import 'package:stage5/core/enums.dart';
 import 'package:stage5/features/progress/data/activity_progress_repository.dart';
 import 'package:stage5/features/progress/domain/climbing_progress.dart';
 import 'package:stage5/features/programs/data/program_repository.dart';
+import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
 import 'package:stage5/features/workouts/data/workout_template_repository.dart';
 import 'package:stage5/features/workouts/domain/workout_template.dart';
@@ -38,6 +39,76 @@ class _Templates extends WorkoutTemplateRepository {
 }
 
 void main() {
+  for (final system in [true, false]) {
+    test(
+        'individual grouping checks the marker and distinguishes name collisions: system=$system',
+        () async {
+      final db = FakeFirebaseFirestore();
+      final programs = ProgramRepository(firestore: db);
+      final individualId = Program.individualWorkoutsId('athlete');
+      if (system) {
+        await programs.ensureIndividualWorkouts('athlete');
+      } else {
+        await db.collection('programs').doc(individualId).set({
+          'name': 'Individual workouts',
+          'ownerId': 'athlete',
+          'type': 'personal',
+          'currentVersion': 0,
+        });
+      }
+      final ordinaryId = await programs.create(
+        name: 'Individual workouts',
+        type: ProgramType.personal,
+        userId: 'athlete',
+      );
+      final date = Timestamp.fromDate(DateTime(2026, 11, 6));
+      for (final id in [individualId, ordinaryId]) {
+        await db.collection('workoutInstances').doc(id).set({
+          'programId': id,
+          'programVersion': id == individualId ? 0 : 1,
+          'athleteId': 'athlete',
+          'assignedBy': 'athlete',
+          'workoutTemplateId': 'template',
+          'workoutTemplateVersion': 1,
+          'scheduledDate': '2026-11-06',
+          'status': 'completed',
+          'workoutType': 'fullBody',
+          'assignedAt': date,
+          'completedAt': date,
+          'createdAt': date,
+          'updatedAt': date,
+          'actualsBySlot': {
+            'activity': {
+              'slotId': 'activity',
+              'exerciseId': 'instructions',
+              'mode': 'reps',
+              'reps': 8,
+              'weight': 0,
+            },
+          },
+        });
+      }
+      final report = await ActivityProgressRepository(
+        instances: WorkoutInstanceRepository(firestore: db),
+        templates: _Templates(db),
+        programs: programs,
+      ).load(
+        athleteId: 'athlete',
+        range: ProgressPreset.month.range(DateTime(2026, 11, 7)),
+      );
+      expect(
+        report.observations.map((o) => (o.programId, o.programLabel)).toSet(),
+        {
+          if (system)
+            (individualId, 'Individual workouts')
+          else
+            (null, 'Independent workouts'),
+          (ordinaryId, 'Individual workouts (program)'),
+        },
+      );
+    });
+  }
+
   test('same-time same-slot completions keep the exact recorded set sequence',
       () async {
     final db = FakeFirebaseFirestore();

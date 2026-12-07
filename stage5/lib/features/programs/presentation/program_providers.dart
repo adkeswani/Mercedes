@@ -25,6 +25,15 @@ final programsProvider = StreamProvider<List<Program>>((ref) {
   return repo.watchAll(user.uid);
 });
 
+/// Read-only: opening scheduling or the calendar never creates the container.
+final individualWorkoutsProvider = StreamProvider<Program?>((ref) {
+  final user = ref.watch(authStateProvider).value;
+  if (user == null) {
+    return const Stream.empty();
+  }
+  return ref.watch(programRepositoryProvider).watchIndividualWorkouts(user.uid);
+});
+
 /// Streams the current user's program folders.
 final programFoldersProvider = StreamProvider<List<ProgramFolder>>((ref) {
   final user = ref.watch(authStateProvider).value;

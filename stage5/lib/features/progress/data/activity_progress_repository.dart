@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:stage5/features/progress/domain/activity_progress.dart';
 import 'package:stage5/features/progress/domain/climbing_progress.dart';
 import 'package:stage5/features/programs/data/program_repository.dart';
+import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
 import 'package:stage5/features/workouts/data/workout_template_repository.dart';
 import 'package:stage5/features/workouts/domain/workout_template.dart';
@@ -28,6 +29,7 @@ class ActivityProgressRepository {
     final versions = <(String, int), WorkoutTemplateVersion>{};
     final titles = <String, String>{};
     final programTitles = <String, String>{};
+    final individualProgramIds = <String>{};
     final seen = <String>{};
     final observations = <ActivityObservation>[];
     for (final instance in completions) {
@@ -49,22 +51,36 @@ class ActivityProgressRepository {
         titles[key.$1] = (await templates.getById(key.$1))?.name ??
             'Workout title unavailable';
       }
-      final programId = progressProgramId(instance);
-      if (programId != null && !programTitles.containsKey(programId)) {
+      final candidateId = progressProgramId(instance) ??
+          (instance.programId == Program.individualWorkoutsId(athleteId)
+              ? instance.programId
+              : null);
+      if (candidateId != null && !programTitles.containsKey(candidateId)) {
         try {
-          programTitles[programId] =
-              (await programs.getById(programId))?.name ??
-                  'Program details unavailable';
+          final program = await programs.getById(candidateId);
+          if (program?.isIndividualWorkouts == true &&
+              program?.ownerId == athleteId) {
+            individualProgramIds.add(candidateId);
+          }
+          programTitles[candidateId] =
+              program?.schedulingLabel ?? 'Program details unavailable';
         } on FirebaseException catch (error) {
           if (error.code != 'permission-denied') rethrow;
-          programTitles[programId] = 'Program details are not shared with you';
+          programTitles[candidateId] =
+              'Program details are not shared with you';
         }
       }
+      final isIndividual = individualProgramIds.contains(instance.programId);
+      final programId = progressProgramId(
+        instance,
+        isIndividualWorkouts: isIndividual,
+      );
       observations.addAll(ActivityObservation.fromWorkout(
         instance,
         versions[key]!,
         workoutName: titles[key.$1]!,
         programName: programId == null ? null : programTitles[programId],
+        isIndividualWorkouts: isIndividual,
       ));
     }
     observations.sort((a, b) {

@@ -162,6 +162,7 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
   Widget _buildSelfCalendar(BuildContext context) {
     final uid = ref.watch(authStateProvider).value?.uid;
     final programsAsync = ref.watch(myEnrolledProgramsProvider);
+    final individual = ref.watch(individualWorkoutsProvider).valueOrNull;
     if (uid == null) {
       return const WorkspacePageScaffold(
           body: Center(child: CircularProgressIndicator()));
@@ -170,9 +171,16 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
     return WorkspacePageScaffold(
       appBar: AppBar(title: const Text('My Schedule')),
       body: programsAsync.when(
-        data: (programs) {
+        data: (ordinaryPrograms) {
+          final programs = [
+            ...ordinaryPrograms,
+            if (individual != null) individual,
+          ];
           Object? migrationError;
           for (final program in programs) {
+            if (program.isSystem) {
+              continue;
+            }
             final migration = ref.watch(
               programOwnerBackfillProvider(
                 ProgramAthleteKey(programId: program.id, athleteId: uid),
@@ -534,7 +542,7 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
   ) {
     final programIds = {for (final i in instances) i.programId}.toList();
     if (programIds.isEmpty) return const SizedBox.shrink();
-    final nameById = {for (final p in programs) p.id: p.name};
+    final nameById = {for (final p in programs) p.id: p.schedulingLabel};
 
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -572,7 +580,7 @@ class _TrainerCalendarScreenState extends ConsumerState<TrainerCalendarScreen> {
     List<WorkoutInstance> instances,
     List<Program> programs,
   ) {
-    final nameById = {for (final p in programs) p.id: p.name};
+    final nameById = {for (final p in programs) p.id: p.schedulingLabel};
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,

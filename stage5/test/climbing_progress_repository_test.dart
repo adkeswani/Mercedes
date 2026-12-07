@@ -83,6 +83,58 @@ class _Templates extends WorkoutTemplateRepository {
 }
 
 void main() {
+  for (final system in [true, false]) {
+    test(
+        'individual climbing grouping checks its system marker: system=$system',
+        () async {
+      final db = FakeFirebaseFirestore();
+      final programs = ProgramRepository(firestore: db);
+      final individualId = Program.individualWorkoutsId('athlete');
+      if (system) {
+        await programs.ensureIndividualWorkouts('athlete');
+      } else {
+        await db.collection('programs').doc(individualId).set({
+          'name': 'Individual workouts',
+          'ownerId': 'athlete',
+          'type': 'personal',
+          'currentVersion': 0,
+        });
+      }
+      final ordinaryId = await programs.create(
+        name: 'Individual workouts',
+        type: ProgramType.personal,
+        userId: 'athlete',
+      );
+      for (final id in [individualId, ordinaryId]) {
+        await seedProgressCompletion(db, id, DateTime(2026, 11, 6));
+        await db.collection('workoutInstances').doc(id).update({
+          'programId': id,
+          'programVersion': id == individualId ? 0 : 1,
+        });
+      }
+      final report = await ClimbingProgressRepository(
+        instances: WorkoutInstanceRepository(firestore: db),
+        templates: _Templates(db),
+        programs: programs,
+      ).load(
+        athleteId: 'athlete',
+        range: ProgressPreset.month.range(DateTime(2026, 11, 7)),
+      );
+      expect(
+        report.current.sessions
+            .map((s) => (s.programId, s.programLabel))
+            .toSet(),
+        {
+          if (system)
+            (individualId, 'Individual workouts')
+          else
+            (null, 'Independent workout'),
+          (ordinaryId, 'Individual workouts (program)'),
+        },
+      );
+    });
+  }
+
   test('excludes legacy types before reading their pinned templates', () async {
     final db = FakeFirebaseFirestore();
     final templates = _Templates(db);

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:stage5/core/enums.dart';
 import 'package:stage5/features/progress/domain/climbing_progress.dart';
 import 'package:stage5/features/programs/data/program_repository.dart';
+import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
 import 'package:stage5/features/workouts/data/workout_template_repository.dart';
 import 'package:stage5/features/workouts/domain/workout_template.dart';
@@ -28,6 +29,7 @@ class ClimbingProgressRepository {
     final versions = <(String, int), WorkoutTemplateVersion>{};
     final titles = <String, String>{};
     final programTitles = <String, String>{};
+    final individualProgramIds = <String>{};
     final sessions = <ClimbingSession>[];
     final seen = <String>{};
     for (final instance in completions) {
@@ -54,22 +56,36 @@ class ClimbingProgressRepository {
         final header = await templates.getById(templateId);
         titles[templateId] = header?.name ?? 'Workout title unavailable';
       }
-      final programId = progressProgramId(instance);
-      if (programId != null && !programTitles.containsKey(programId)) {
+      final candidateId = progressProgramId(instance) ??
+          (instance.programId == Program.individualWorkoutsId(athleteId)
+              ? instance.programId
+              : null);
+      if (candidateId != null && !programTitles.containsKey(candidateId)) {
         try {
-          final program = await programs.getById(programId);
-          programTitles[programId] =
-              program?.name ?? 'Program details unavailable';
+          final program = await programs.getById(candidateId);
+          if (program?.isIndividualWorkouts == true &&
+              program?.ownerId == athleteId) {
+            individualProgramIds.add(candidateId);
+          }
+          programTitles[candidateId] =
+              program?.schedulingLabel ?? 'Program details unavailable';
         } on FirebaseException catch (error) {
           if (error.code != 'permission-denied') rethrow;
-          programTitles[programId] = 'Program details are not shared with you';
+          programTitles[candidateId] =
+              'Program details are not shared with you';
         }
       }
+      final isIndividual = individualProgramIds.contains(instance.programId);
+      final programId = progressProgramId(
+        instance,
+        isIndividualWorkouts: isIndividual,
+      );
       final session = ClimbingSession.fromWorkout(
         instance,
         version,
         workoutName: titles[templateId]!,
         programName: programId == null ? null : programTitles[programId],
+        isIndividualWorkouts: isIndividual,
       );
       if (session != null) sessions.add(session);
     }

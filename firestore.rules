@@ -19,6 +19,67 @@ service cloud.firestore {
                 == request.auth.uid;
     }
 
+    function isSystemProgram(data) {
+      return data.get('systemKind', null) != null;
+    }
+
+    function isIndividualProgram(data, programId) {
+      return data.get('systemKind', null) == 'individualWorkouts'
+             && programId == 'individual-workouts-' + data.ownerId
+             && data.type == 'personal'
+             && data.currentVersion == 0
+             && data.status == 'published'
+             && data.get('deletedAt', null) == null;
+    }
+
+    function validIndividualProgramCreation(data, programId) {
+      return isIndividualProgram(data, programId)
+             && data.name == 'Individual workouts'
+             && data.keys().hasOnly([
+                  'name', 'ownerId', 'systemKind', 'type', 'status',
+                  'currentVersion', 'createdBy', 'updatedBy', 'createdAt',
+                  'updatedAt', 'deletedAt', 'deletedBy'
+                ])
+             && data.createdAt == request.time
+             && data.updatedAt == request.time
+             && data.updatedBy == request.auth.uid
+             && data.deletedAt == null
+             && data.deletedBy == null;
+    }
+
+    function validIndividualWorkoutAssignment(data) {
+      let program = get(
+        /databases/$(database)/documents/programs/$(data.programId)
+      ).data;
+      return !isSystemProgram(program)
+             || validIndividualOwnedWorkout(data, program);
+    }
+
+    function validIndividualOwnedWorkout(data, program) {
+      let workout = get(
+        /databases/$(database)/documents/workoutTemplates/$(data.workoutTemplateId)
+      ).data;
+      return (isIndividualProgram(program, data.programId)
+                 && program.ownerId == request.auth.uid
+                 && data.athleteId == request.auth.uid
+                 && templateOwner(workout) == request.auth.uid
+                 && workout.get('deletedAt', null) == null
+                 && templateVersion(workout) > 0
+                 && data.workoutTemplateVersion == templateVersion(workout)
+                 && data.workoutType == workout.workoutType
+                 && exists(
+                      /databases/$(database)/documents/workoutTemplates/$(data.workoutTemplateId)/workoutTemplateVersions/$(data.workoutTemplateVersion)
+                    )
+                 && get(
+                      /databases/$(database)/documents/workoutTemplates/$(data.workoutTemplateId)/workoutTemplateVersions/$(data.workoutTemplateVersion)
+                    ).data.get('publishState', 'published') == 'published'
+                 && data.programVersion == 0
+                 && data.get('programEntryId', null) == null
+                 && data.get('athleteProgramInstanceId', null) == null
+                 && data.get('programAssignmentId', null) == null
+                 && data.status == 'scheduled');
+    }
+
     function isEnrolledActive(programId) {
       let enrollmentId = programId + '_' + request.auth.uid;
       return isSignedIn()
@@ -216,6 +277,9 @@ service cloud.firestore {
                  && exists(
                       /databases/$(database)/documents/programs/$(data.provenance.sourceTemplateId)
                     )
+                 && !isSystemProgram(get(
+                      /databases/$(database)/documents/programs/$(data.provenance.sourceTemplateId)
+                    ).data)
                  && data.provenance.sourceOwnerId
                     == get(
                          /databases/$(database)/documents/programs/$(data.provenance.sourceTemplateId)
@@ -1449,7 +1513,9 @@ service cloud.firestore {
     }
 
     function isProgramAssignable(programId) {
-      return get(/databases/$(database)/documents/programs/$(programId)).data.type
+      return !isSystemProgram(
+               get(/databases/$(database)/documents/programs/$(programId)).data)
+             && get(/databases/$(database)/documents/programs/$(programId)).data.type
              == 'assignable';
     }
 
@@ -2532,11 +2598,18 @@ service cloud.firestore {
     // Update/delete: owner only
 
     match /programs/{programId} {
+      allow get: if isSignedIn() && resource == null
+                    && programId == 'individual-workouts-' + request.auth.uid;
       allow read: if isSignedIn()
                     && (resource.data.ownerId == request.auth.uid
                         || isEnrolledActive(programId)
                         || isActiveTargetClient(resource.data));
       allow create: if isSignedIn()
+                      && ((isSystemProgram(request.resource.data)
+                           && validIndividualProgramCreation(
+                                request.resource.data, programId))
+                          || (!isSystemProgram(request.resource.data)
+                              && !programId.matches('individual-workouts-.*')))
                       && request.resource.data.ownerId == request.auth.uid
                       && request.resource.data.createdBy == request.auth.uid
                       && (!('updatedBy' in request.resource.data)
@@ -2552,6 +2625,8 @@ service cloud.firestore {
                               && request.resource.data.provenance.copiedAt
                                  == request.time));
       allow update: if isSignedIn()
+                    && !isSystemProgram(resource.data)
+                    && !isSystemProgram(request.resource.data)
                     && resource.data.ownerId == request.auth.uid
                     && request.resource.data.ownerId == resource.data.ownerId
                     && request.resource.data.createdBy == resource.data.createdBy
@@ -2578,6 +2653,9 @@ service cloud.firestore {
                                ).data
                              ));
         allow create: if isSignedIn()
+                       && !isSystemProgram(get(
+                            /databases/$(database)/documents/programs/$(programId)
+                          ).data)
                        && get(
                             /databases/$(database)/documents/programs/$(programId)
                           ).data.ownerId == request.auth.uid
@@ -2728,6 +2806,9 @@ service cloud.firestore {
                                request.auth.uid,
                                resource.data.athleteOwnerId)));
       allow create: if isSignedIn()
+                    && !isSystemProgram(get(
+                         /databases/$(database)/documents/programs/$(request.resource.data.sourceProgramId)
+                       ).data)
                     && request.resource.data.keys().hasOnly([
                          'athleteOwnerId', 'assigningTrainerId',
                          'sourceProgramId', 'sourceProgramVersion',
@@ -2934,6 +3015,7 @@ service cloud.firestore {
                               && request.resource.data.actualSlotIds.size()
                                  == 0))
                       && hasValidProgramOwner(request.resource.data)
+                      && validIndividualWorkoutAssignment(request.resource.data)
                       && hasValidProgramInstanceReference(
                            request.resource.data
                          )

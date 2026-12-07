@@ -29,6 +29,7 @@ class ActivityObservation {
     required this.programName,
     required this.actual,
     this.setIndex,
+    this.isIndividualWorkouts = false,
   });
 
   final WorkoutInstance instance;
@@ -36,6 +37,11 @@ class ActivityObservation {
   final WorkoutBlock block;
   final String workoutName;
   final String? programName;
+  final bool isIndividualWorkouts;
+  String? get programId => progressProgramId(
+        instance,
+        isIndividualWorkouts: isIndividualWorkouts,
+      );
   final ExerciseActual? actual;
   final int? setIndex;
   ExerciseSetActual? get setResult =>
@@ -48,21 +54,25 @@ class ActivityObservation {
 
   DateTime get date => instance.completedAt!.toLocal();
   String get name => slot.exerciseName ?? 'Exercise';
-  String get programLabel => progressProgramId(instance) == null
+  String get programLabel => programId == null
       ? 'Independent workouts'
       : programName ?? 'Program details unavailable';
   String get sourceLabel => '$programLabel / $workoutName / $name';
   ActivitySelectionKey get selectionKey => (
         instance.athleteId,
-        progressProgramId(instance),
+        programId,
         instance.workoutTemplateId,
         instance.workoutTemplateVersion,
         slot.slotId,
       );
 
   static List<ActivityObservation> fromWorkout(
-      WorkoutInstance instance, WorkoutTemplateVersion version,
-      {required String workoutName, String? programName}) {
+    WorkoutInstance instance,
+    WorkoutTemplateVersion version, {
+    required String workoutName,
+    String? programName,
+    bool isIndividualWorkouts = false,
+  }) {
     if (!instance.isCompleted) return [];
     if (instance.completedAt == null ||
         instance.workoutTemplateVersion != version.versionNumber) {
@@ -90,6 +100,7 @@ class ActivityObservation {
             block: block,
             workoutName: workoutName,
             programName: programName,
+            isIndividualWorkouts: isIndividualWorkouts,
             actual: actual,
             setIndex: actual?.setResults == null ? null : i,
           ));

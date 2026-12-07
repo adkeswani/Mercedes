@@ -39,6 +39,7 @@ class ScheduleAssignmentScreen extends ConsumerStatefulWidget {
     this.preselectedDate,
     this.startInProgramMode = false,
     this.selfService = false,
+    this.preselectedWorkoutId,
   });
 
   final String? programId;
@@ -46,6 +47,7 @@ class ScheduleAssignmentScreen extends ConsumerStatefulWidget {
   final DateTime? preselectedDate;
   final bool startInProgramMode;
   final bool selfService;
+  final String? preselectedWorkoutId;
 
   @override
   ConsumerState<ScheduleAssignmentScreen> createState() =>
@@ -345,7 +347,12 @@ class _ScheduleAssignmentScreenState
         ),
       );
       for (final p in progs) {
-        items.add(DropdownMenuItem<String>(value: p.id, child: Text(p.name)));
+        items.add(
+          DropdownMenuItem<String>(
+            value: p.id,
+            child: Text(widget.selfService ? p.schedulingLabel : p.name),
+          ),
+        );
       }
     }
 
@@ -361,7 +368,12 @@ class _ScheduleAssignmentScreenState
         );
       }
       for (final p in ungrouped) {
-        items.add(DropdownMenuItem<String>(value: p.id, child: Text(p.name)));
+        items.add(
+          DropdownMenuItem<String>(
+            value: p.id,
+            child: Text(widget.selfService ? p.schedulingLabel : p.name),
+          ),
+        );
       }
     }
     return items;
@@ -369,12 +381,22 @@ class _ScheduleAssignmentScreenState
 
   @override
   Widget build(BuildContext context) {
+    final uid = ref.watch(authStateProvider).value?.uid;
+    final individualId = uid == null ? null : Program.individualWorkoutsId(uid);
+    if (widget.selfService && uid != null) {
+      _selectedAthleteId ??= uid;
+      _selectedProgramId ??= individualId;
+    }
+    final individualSelected =
+        individualId != null && _selectedProgramId == individualId;
     final AsyncValue<List<ProgramWorkoutOption>> workoutOptionsAsync;
-    if (widget.selfService && _selectedProgramId != null) {
+    if (widget.selfService &&
+        _selectedProgramId != null &&
+        !individualSelected) {
       workoutOptionsAsync = ref.watch(
         programWorkoutOptionsProvider(_selectedProgramId!),
       );
-    } else if (widget.selfService) {
+    } else if (widget.selfService && !individualSelected) {
       workoutOptionsAsync = const AsyncValue.data(<ProgramWorkoutOption>[]);
     } else {
       workoutOptionsAsync = ref.watch(workoutTemplatesProvider).whenData(
@@ -387,6 +409,17 @@ class _ScheduleAssignmentScreenState
                 )
                 .toList(),
           );
+    }
+    if (widget.preselectedWorkoutId != null && _selectedWorkoutId == null) {
+      for (final option in workoutOptionsAsync.valueOrNull ?? const []) {
+        if (option.template.id == widget.preselectedWorkoutId &&
+            option.version > 0) {
+          _selectedWorkoutId = option.template.id;
+          _selectedWorkoutVersion = option.version;
+          _selectedWorkoutType = option.template.workoutType;
+          break;
+        }
+      }
     }
     final allPrograms = ref.watch(programsProvider).valueOrNull ?? const [];
     final folders = ref.watch(programFoldersProvider).valueOrNull ?? const [];
@@ -494,7 +527,12 @@ class _ScheduleAssignmentScreenState
           // Athlete picker
           Text('Athlete', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          if (widget.preselectedAthleteId != null)
+          if (widget.selfService)
+            const ListTile(
+              leading: Icon(Icons.person),
+              title: Text('You'),
+            )
+          else if (widget.preselectedAthleteId != null)
             _buildFixedAthleteTile(widget.preselectedAthleteId!)
           else
             _buildAthleteDropdown(trainerClients),
@@ -505,7 +543,8 @@ class _ScheduleAssignmentScreenState
           if (showProgramPicker) ...[
             Text('Program', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
-            if (pickerPrograms.isEmpty)
+            if (pickerPrograms.isEmpty &&
+                !(widget.selfService && individualId != null))
               Text(
                 widget.selfService
                     ? 'You are not actively enrolled in any programs'
@@ -519,16 +558,23 @@ class _ScheduleAssignmentScreenState
                 key: ValueKey(
                   'program-picker-${_type.name}-$_selectedAthleteId',
                 ),
-                initialValue:
-                    pickerPrograms.any((p) => p.id == _selectedProgramId)
-                        ? _selectedProgramId
-                        : null,
+                initialValue: (individualSelected ||
+                        pickerPrograms.any((p) => p.id == _selectedProgramId))
+                    ? _selectedProgramId
+                    : null,
                 decoration: const InputDecoration(labelText: 'Select program'),
-                items: _groupedProgramItems(
-                  context,
-                  pickerPrograms,
-                  widget.selfService ? const [] : folders,
-                ),
+                items: [
+                  if (widget.selfService && individualId != null)
+                    DropdownMenuItem(
+                      value: individualId,
+                      child: const Text('Individual workouts'),
+                    ),
+                  ..._groupedProgramItems(
+                    context,
+                    pickerPrograms,
+                    widget.selfService ? const [] : folders,
+                  ),
+                ],
                 onChanged: (value) {
                   setState(() {
                     _selectedProgramId = value;
@@ -540,6 +586,13 @@ class _ScheduleAssignmentScreenState
               ),
             const SizedBox(height: 24),
           ],
+          if (individualSelected)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 16),
+              child: Text(
+                'Individual workouts — schedule from your published workout library, without a program.',
+              ),
+            ),
 
           // Program summary (program mode only)
           if (_type == _AssignmentType.program &&

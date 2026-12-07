@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
 import 'package:stage5/core/enums.dart';
+import 'package:stage5/features/programs/data/program_repository.dart';
 import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/relationships/data/trainer_client_relationship_repository.dart';
 import 'package:stage5/features/workouts/data/workout_local_day.dart';
@@ -170,6 +171,54 @@ class WorkoutInstanceRepository {
     }
   }
 
+  Future<void> _prepareIndividualScheduling({
+    required String programId,
+    required String athleteId,
+    required String assignedBy,
+    required String workoutTemplateId,
+    required int workoutTemplateVersion,
+    required WorkoutType workoutType,
+  }) async {
+    final program =
+        await _firestore.collection('programs').doc(programId).get();
+    final isReserved = programId.startsWith('individual-workouts-');
+    if (!isReserved && program.data()?['systemKind'] == null) {
+      return;
+    }
+    if (athleteId != assignedBy ||
+        programId != Program.individualWorkoutsId(assignedBy)) {
+      throw StateError('Individual workouts only allow owner self-assignment');
+    }
+    final template = await _verifyOwnership(workoutTemplateId, assignedBy);
+    final version = await _firestore
+        .collection('workoutTemplates')
+        .doc(workoutTemplateId)
+        .collection('workoutTemplateVersions')
+        .doc('$workoutTemplateVersion')
+        .get();
+    if (!template.hasPublishedVersion ||
+        template.currentVersion != workoutTemplateVersion ||
+        template.workoutType != workoutType ||
+        !version.exists ||
+        !const [null, 'published'].contains(version.data()?['publishState'])) {
+      throw StateError('Select a published workout from your own library');
+    }
+    await ProgramRepository(firestore: _firestore)
+        .ensureIndividualWorkouts(assignedBy);
+  }
+
+  Future<WorkoutTemplate> _verifyOwnership(
+    String workoutTemplateId,
+    String userId,
+  ) async {
+    final template = await WorkoutTemplateRepository(firestore: _firestore)
+        .getById(workoutTemplateId);
+    if (template == null || template.ownerId != userId) {
+      throw StateError('User $userId does not own workout $workoutTemplateId');
+    }
+    return template;
+  }
+
   /// Assigns a single workout to an athlete on a specific date.
   ///
   /// Creates a workout instance with status `scheduled`.
@@ -185,6 +234,15 @@ class WorkoutInstanceRepository {
     required WorkoutType workoutType,
     required String assignedBy,
   }) async {
+    DateTime.parse(scheduledDate);
+    await _prepareIndividualScheduling(
+      programId: programId,
+      athleteId: athleteId,
+      assignedBy: assignedBy,
+      workoutTemplateId: workoutTemplateId,
+      workoutTemplateVersion: workoutTemplateVersion,
+      workoutType: workoutType,
+    );
     final authorization = await _verifyCanAssign(
       programId: programId,
       athleteId: athleteId,
@@ -260,6 +318,25 @@ class WorkoutInstanceRepository {
     required Recurrence recurrence,
   }) async {
     recurrence.validate();
+    DateTime.parse(startDate);
+    final dates = expandRecurrence(
+      startDate: startDate,
+      pattern: recurrence.pattern,
+      endDate: recurrence.endDate,
+      daysOfWeek: recurrence.daysOfWeek,
+      intervalDays: recurrence.intervalDays,
+    );
+    if (dates.isEmpty) {
+      return 0;
+    }
+    await _prepareIndividualScheduling(
+      programId: programId,
+      athleteId: athleteId,
+      assignedBy: assignedBy,
+      workoutTemplateId: workoutTemplateId,
+      workoutTemplateVersion: workoutTemplateVersion,
+      workoutType: workoutType,
+    );
 
     final authorization = await _verifyCanAssign(
       programId: programId,
@@ -274,16 +351,6 @@ class WorkoutInstanceRepository {
         workoutTemplateVersion: workoutTemplateVersion,
       );
     }
-
-    final dates = expandRecurrence(
-      startDate: startDate,
-      pattern: recurrence.pattern,
-      endDate: recurrence.endDate,
-      daysOfWeek: recurrence.daysOfWeek,
-      intervalDays: recurrence.intervalDays,
-    );
-
-    if (dates.isEmpty) return 0;
 
     final batch = _firestore.batch();
     final rootRef = _collection.doc();
@@ -447,6 +514,11 @@ class WorkoutInstanceRepository {
     final programData = programDoc.data()!;
     final ownerId = programData['ownerId'] as String?;
     final type = programData['type'] as String?;
+    if (programData['systemKind'] != null) {
+      throw StateError(
+        'Individual workouts cannot be scheduled as a whole program',
+      );
+    }
     final currentVersion = (programData['currentVersion'] as int?) ?? 0;
 
     if (ownerId != assignedBy) {

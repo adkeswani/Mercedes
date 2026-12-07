@@ -953,3 +953,27 @@ instance list and Workout history is a read-only chronological list; existing
 detail and completion routes remain available. Detail and edit flows continue
 to use their flat Stage 4-compatible routes, so existing deep links remain
 available alongside the shared responsive workspace navigation.
+
+## Individual workouts scheduling
+
+Athletes can schedule a single published workout (including recurrence) from
+their existing Workout Library using **Schedule workout**, or choose
+**Individual workouts** in self-service scheduling. No program entries or
+enrollment are required. Ordinary structured programs remain unchanged.
+
+On the first submitted standalone schedule, a transaction lazily creates the
+private personal container `programs/individual-workouts-<athleteUid>` with
+`systemKind: individualWorkouts`. Concurrent requests reuse that document;
+an existing incompatible document is never overwritten. Viewing or cancelling
+the screen does not create it. The marker and stored ID, never the display name,
+identify the container. Existing programs named Self or Individual workouts,
+instances, drafts, and history are not migrated, renamed, copied, or reassigned.
+
+The container is excluded from normal program templates and cannot be edited,
+copied, published, deleted, enrolled, or assigned as an entire program.
+Repository checks and Firestore rules restrict standalone scheduling to the
+athlete's own live published workout version. Instances retain the existing
+workout-version and history behavior, `programVersion: 0`, and no materialized
+program assignment. Calendar and progress grouping resolve its stored ID.
+Roll out the matching Firestore rules with the client; no production data
+mutation or bulk migration is required.

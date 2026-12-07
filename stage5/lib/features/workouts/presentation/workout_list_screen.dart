@@ -222,6 +222,20 @@ class _WorkoutTile extends ConsumerWidget {
             organizationButton,
             if (workout.hasPublishedVersion)
               IconButton(
+                icon: const Icon(Icons.calendar_month),
+                tooltip: 'Schedule workout',
+                onPressed: () => context.push(
+                  Uri(
+                    path: '/assign',
+                    queryParameters: {
+                      'selfService': 'true',
+                      'workoutId': workout.id,
+                    },
+                  ).toString(),
+                ),
+              ),
+            if (workout.hasPublishedVersion)
+              IconButton(
                 icon: const Icon(Icons.copy),
                 tooltip: 'Duplicate workout',
                 onPressed: () => _duplicateWorkout(context, ref),
