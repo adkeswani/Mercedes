@@ -53,11 +53,7 @@ void main() {
     Future<void> reveal(Finder finder, String condition) async {
       final scrollable = find
           .descendant(
-            of: find.byKey(
-              find.byKey(const Key('rpe-progress-scroll')).evaluate().isNotEmpty
-                  ? const Key('rpe-progress-scroll')
-                  : const Key('climbing-progress-scroll'),
-            ),
+            of: find.byKey(const Key('climbing-progress-scroll')),
             matching: find.byType(Scrollable),
           )
           .first;
@@ -148,17 +144,6 @@ void main() {
         'trainer own progress screenshot',
         () async => binding.takeScreenshot('trainer-own-progress-empty'),
       );
-      mountedAppRouter(tester).go('/athlete/progress/rpe');
-      await wait(
-          'trainer own RPE is empty',
-          () => find
-              .text('No completed workouts in this range.')
-              .evaluate()
-              .isNotEmpty);
-      await waits.captureAfterAssertions(
-        'trainer own RPE screenshot',
-        () async => binding.takeScreenshot('trainer-own-rpe-empty'),
-      );
       return;
     }
 
@@ -183,47 +168,6 @@ void main() {
       'climbing RPE screenshot',
       () async => binding.takeScreenshot('athlete-climbing-rpe'),
     );
-    mountedAppRouter(tester).go('/athlete/progress');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('progress-category-rpe')));
-    await wait(
-        'RPE progress loaded',
-        () => find
-            .byKey(const Key('rpe-workout-selector'))
-            .evaluate()
-            .isNotEmpty);
-    await tester.pumpAndSettle();
-    await tap(find.text('Choose workouts'), 'choose RPE workouts');
-    expect(find.byKey(const Key('rpe-include-browser-progress-1')),
-        findsOneWidget);
-    expect(find.byKey(const Key('rpe-include-browser-progress-10')),
-        findsOneWidget);
-    await tap(find.text('Exclude all workouts'), 'exclude RPE workouts');
-    expect(find.text('No workouts selected for this range.'), findsOneWidget);
-    for (final id in ['browser-progress-1', 'browser-progress-10']) {
-      await tap(find.byKey(Key('rpe-include-$id')), 'include RPE workout $id');
-    }
-    await tap(find.text('Choose workouts'), 'collapse RPE workouts');
-    await tap(find.byKey(const Key('rpe-interval-year')), 'one RPE interval');
-    await reveal(
-        find.byKey(const Key('progress-rpe-lines')), 'selected RPE chart');
-    final rpePainter = tester
-        .widget<CustomPaint>(find.byKey(const Key('progress-rpe-lines')))
-        .painter! as RpeChartPainter;
-    expect(rpePainter.values, [7.0]);
-    await waits.captureAfterAssertions(
-      'RPE progress screenshot',
-      () async => binding.takeScreenshot('athlete-rpe-progress'),
-    );
-    await tap(find.byKey(const Key('progress-rpe-0')), 'RPE chart details');
-    expect(find.byKey(const Key('rpe-source-sheet')), findsOneWidget);
-    expect(find.textContaining('RPE 7'), findsWidgets);
-    await tester.tap(find.byTooltip('Close workout details'));
-    await tester.pumpAndSettle();
-    mountedAppRouter(tester).go('/athlete/progress/climbing');
-    await wait('return to climbing progress',
-        () => summary('sessions', '2').evaluate().isNotEmpty);
-    await tester.pumpAndSettle();
     await reveal(
       find.byKey(const Key('progress-workout-types')),
       'climbing-specific workout type percentages',

@@ -1198,7 +1198,7 @@ Invoke-RestMethod -Method Post -Uri $commitUri `
     -Headers @{ Authorization = 'Bearer owner' } `
     -ContentType 'application/json' -Body $climbingSeedBody | Out-Null
 
-if ($TestTarget -match 'climbing_progress_canary_test\.dart$') {
+if ($TestTarget -match '(climbing|rpe)_progress_canary_test\.dart$') {
     . (Join-Path $PSScriptRoot 'seed-progress-browser-fixtures.ps1')
     $progressSeedBody = @{
         writes = @(Get-ProgressBrowserFixtureWrites `
@@ -1210,6 +1210,28 @@ if ($TestTarget -match 'climbing_progress_canary_test\.dart$') {
         Headers = @{ Authorization = 'Bearer owner' }; Body = $progressSeedBody
     }
     Invoke-RestMethod @progressCommitParameters | Out-Null
+    if ($TestTarget -match 'rpe_progress_canary_test\.dart$') {
+        $rpeSeedBody = @{
+            writes = @(
+                foreach ($entry in @(
+                    @{ id = 'browser-progress-1'; value = @{ integerValue = '6' } },
+                    @{ id = 'browser-progress-2'; value = @{ integerValue = '9' } },
+                    @{ id = 'browser-progress-3'; value = @{ nullValue = $null } }
+                )) {
+                    @{
+                        update = @{
+                            name = "projects/$projectId/databases/(default)/documents/workoutInstances/$($entry.id)"
+                            fields = @{ rpe = $entry.value }
+                        }
+                        updateMask = @{ fieldPaths = @('rpe') }
+                    }
+                }
+            )
+        } | ConvertTo-Json -Depth 15
+        Invoke-RestMethod -Method Post -Uri $commitUri `
+            -Headers @{ Authorization = 'Bearer owner' } `
+            -ContentType 'application/json' -Body $rpeSeedBody | Out-Null
+    }
 }
 
 if ($TestTarget -match 'activity_progress_canary_test\.dart$') {

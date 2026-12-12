@@ -951,8 +951,8 @@ twenty climbs, server autosave/recovery, trusted finalization, immutable
 detail, and `athlete-free-climbing-many-rows.png`.
 `integration_test/climbing_progress_canary_test.dart` covers
 presets/custom dates, contribution checkboxes and select-all/none, missing-data
-interpretation, grade separation, grade-count pie, overall RPE charts and
-multi-workout RPE selection, immutable
+interpretation, grade separation, grade-count pie, the embedded workout RPE
+chart, immutable
 source navigation, and 105 equal-timestamp completions across page boundaries.
 It runs as athlete and trainer (whose own athlete workspace must not expose the
 client's data), producing `athlete-climbing-progress.png`,
@@ -962,9 +962,16 @@ client's data), producing `athlete-climbing-progress.png`,
 `athlete-climbing-progress-grade-volume.png`,
 `athlete-climbing-progress-circuits.png`,
 `athlete-climbing-progress-workout-types.png`,
-`athlete-climbing-grade-pie.png`, `athlete-climbing-rpe.png`,
-`athlete-rpe-progress.png`, `trainer-own-progress-empty.png`, and
-`trainer-own-rpe-empty.png`. Fixtures are isolated to this test target.
+`athlete-climbing-grade-pie.png`, `athlete-climbing-rpe.png`, and
+`trainer-own-progress-empty.png`.
+`integration_test/rpe_progress_canary_test.dart` separately covers navigation
+from the Progress hub, multi-workout selection across workout types,
+fractional interval averages, missing RPE, recorded workout details and
+immutable history navigation, preset and custom date filtering, and the
+trainer's own empty history. It produces `athlete-rpe-progress.png` and
+`trainer-own-rpe-empty.png`. Both tests are discovered automatically by full
+stage validation and run independently as athlete and trainer. RPE-specific
+fixture values are isolated to the RPE test target.
 
 Standalone messaging remains a polished empty destination. General training
 load/type/difficulty analytics, training-data export, standalone climbing
