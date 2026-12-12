@@ -7,6 +7,7 @@ import 'package:stage5/features/progress/domain/climbing_progress.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_providers.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_screen.dart';
 import 'package:stage5/features/progress/presentation/progress_line_chart.dart';
+import 'package:stage5/features/progress/presentation/rpe_progress_chart.dart';
 import 'package:stage5/features/progress/presentation/workout_type_pie_chart.dart';
 import 'support/climbing_progress_fixtures.dart';
 
@@ -65,6 +66,42 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+      'grade pie respects sends and scale while overall RPE is retained',
+      (tester) async {
+    await _pump(tester, sessions: [
+      progressSession(),
+      ClimbingSession.fromWorkout(
+        progressInstance(id: 'missing-climbs', actuals: []),
+        progressVersion(),
+      )!,
+    ]);
+    final pie = find.byKey(const Key('progress-grade-pie'));
+    Future<Map<String, int>> counts() async {
+      await _reveal(tester, pie);
+      return (tester.widget<CustomPaint>(pie).painter!
+              as ProgressPiePainter<String>)
+          .counts;
+    }
+
+    expect(await counts(), {'V2': 3, 'V4': 1, 'V8': 4});
+    await _reveal(tester, find.byKey(const Key('progress-sent-only')));
+    await tester.tap(find.byKey(const Key('progress-sent-only')));
+    await tester.pumpAndSettle();
+    expect(await counts(), {'V2': 3, 'V4': 1});
+    await _reveal(tester, find.byKey(const Key('progress-system-yds')));
+    await tester.tap(find.byKey(const Key('progress-system-yds')));
+    await tester.pumpAndSettle();
+    expect(await counts(), {'5.11a': 1});
+    await _reveal(tester, find.byKey(const Key('progress-rpe-lines')));
+    final chart =
+        tester.widget<RpeProgressChart>(find.byType(RpeProgressChart));
+    expect(chart.report.observations, hasLength(2));
+    expect(chart.report.observations.map((item) => item.recordedRpe),
+        everyElement(7));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('date changes reload only in-range workouts in the selector',
       (tester) async {
     final requests = <ProgressRange>[];

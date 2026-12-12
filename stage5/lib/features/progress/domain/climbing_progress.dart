@@ -137,12 +137,14 @@ class ClimbingSession {
     this.workoutName = 'Workout',
     this.programId,
     this.programName,
+    this.rpe,
   });
   final String instanceId;
   final String athleteId;
   final String workoutName;
   final String? programId;
   final String? programName;
+  final int? rpe;
   String get programLabel => programId == null
       ? 'Independent workout'
       : programName ?? 'Program details unavailable';
@@ -171,6 +173,7 @@ class ClimbingSession {
         programId: programId,
         programName: programName,
         workoutType: workoutType,
+        rpe: rpe,
         climbs: [
           for (final climb in climbs)
             RecordedClimbs(
@@ -323,6 +326,7 @@ class ClimbingSession {
       ),
       programName: programName,
       workoutType: instance.workoutType,
+      rpe: instance.rpe,
       templateId: instance.workoutTemplateId,
       version: version.versionNumber,
       date: instance.completedAt!.toLocal(),

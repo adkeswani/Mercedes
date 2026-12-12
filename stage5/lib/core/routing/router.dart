@@ -22,6 +22,7 @@ import 'package:stage5/features/programs/presentation/program_list_screen.dart';
 import 'package:stage5/features/programs/presentation/roster_athletes_screen.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_screen.dart';
 import 'package:stage5/features/progress/presentation/progress_hub_screen.dart';
+import 'package:stage5/features/progress/presentation/rpe_progress_screen.dart';
 import 'package:stage5/features/relationships/presentation/trainer_client_workspace_screen.dart';
 import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_screen.dart';
 import 'package:stage5/features/workouts/presentation/athlete_workout_history_screen.dart';
@@ -231,6 +232,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           webChild: ProgressHubScreen(),
         ),
         routes: [
+          GoRoute(
+            path: 'rpe',
+            builder: (context, state) => const AdaptiveWebWorkspaceRoute(
+              mode: WebWorkspaceMode.athlete,
+              destination: WebWorkspaceDestination.athleteProgress,
+              webChild: RpeProgressScreen(),
+            ),
+          ),
           GoRoute(
             path: 'activities',
             builder: (context, state) => const AdaptiveWebWorkspaceRoute(

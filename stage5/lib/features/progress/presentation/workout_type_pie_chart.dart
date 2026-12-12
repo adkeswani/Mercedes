@@ -100,15 +100,17 @@ String _typeLabel(WorkoutType type) => switch (type) {
       _ => '${type.name[0].toUpperCase()}${type.name.substring(1)}',
     };
 
-class WorkoutTypePiePainter extends CustomPainter {
-  WorkoutTypePiePainter({
-    required Map<WorkoutType, int> counts,
-    required Map<WorkoutType, Color> colors,
+typedef WorkoutTypePiePainter = ProgressPiePainter<WorkoutType>;
+
+class ProgressPiePainter<T> extends CustomPainter {
+  ProgressPiePainter({
+    required Map<T, int> counts,
+    required Map<T, Color> colors,
   })  : counts = Map.unmodifiable(counts),
         colors = Map.unmodifiable(colors);
 
-  final Map<WorkoutType, int> counts;
-  final Map<WorkoutType, Color> colors;
+  final Map<T, int> counts;
+  final Map<T, Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -133,7 +135,7 @@ class WorkoutTypePiePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(WorkoutTypePiePainter oldDelegate) =>
+  bool shouldRepaint(ProgressPiePainter<T> oldDelegate) =>
       !mapEquals(counts, oldDelegate.counts) ||
       !mapEquals(colors, oldDelegate.colors);
 }

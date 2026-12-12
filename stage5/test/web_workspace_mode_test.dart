@@ -21,6 +21,7 @@ import 'package:stage5/features/exercises/presentation/exercise_providers.dart';
 import 'package:stage5/features/profile/presentation/feedback_providers.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_screen.dart';
 import 'package:stage5/features/progress/presentation/progress_hub_screen.dart';
+import 'package:stage5/features/progress/presentation/rpe_progress_screen.dart';
 import 'package:stage5/features/programs/data/program_repository.dart';
 import 'package:stage5/features/programs/presentation/athlete_program_instance_providers.dart';
 import 'package:stage5/features/programs/presentation/athlete_programs_screen.dart';
@@ -479,6 +480,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProgressHubScreen), findsOneWidget);
         expect(find.byType(ClimbingProgressScreen), findsNothing);
+        await tester.tap(find.byKey(const Key('progress-category-rpe')));
+        await tester.pumpAndSettle();
+        expect(router.routeInformationProvider.value.uri.path,
+            '/athlete/progress/rpe');
+        expect(find.byType(RpeProgressScreen), findsOneWidget);
+        await tester.tap(find.byTooltip('Back to Progress'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ProgressHubScreen), findsOneWidget);
         expect(find.text('Choose a category'), findsOneWidget);
         expect(find.text('Strength'), findsNothing);
         expect(find.text('Endurance'), findsNothing);

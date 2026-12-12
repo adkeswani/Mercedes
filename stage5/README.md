@@ -825,9 +825,10 @@ data and failure artifacts.
 ## Web workspace follow-ups
 
 Athlete Progress (`/athlete/progress`) is the category hub, including for
-existing external links. It currently offers only **Climbing**, linking to
-`/athlete/progress/climbing`; no unimplemented categories are shown. The
-nested climbing route keeps Progress selected in both the rail and drawer.
+existing external links. It offers **Climbing**, **Exercise progress**, and
+**RPE Progress** (`/athlete/progress/rpe`). Nested routes keep Progress selected
+in both the rail and drawer. As with other progress pages, trainers using their
+athlete workspace see their own workouts, not a client's private data.
 Climbing progress includes only completed workouts with
 the explicit types **Climbing - Power**, **Climbing - Endurance**,
 **Climbing - Conditioning**, or **Climbing - Limit**. Contents do not determine
@@ -856,7 +857,25 @@ tooltips and workout drill-down retain the actual interval and values.
 Chart points and circuit/route records open immutable completed detail.
 The UI contains labels, values, filters and workout data, not methodological
 paragraphs or an optional explanation panel. The phone home links to the same
-responsive view; line charts fit the phone width without horizontal scrolling.
+responsive view; climb-grade line charts fit the phone width without horizontal scrolling.
+The grade pie uses actual recorded climb counts (not workouts or attempts) for
+the selected workouts, grading system, date range, and sent/all filter. Missing
+results are not inferred, and different grading systems are never compared.
+Both climbing progress and RPE Progress show overall workout effort on a fixed
+1–10 scale. Each included completed workout contributes its overall RPE once,
+even when climb results are missing; grade and sent filters do not change RPE.
+Calendar interval averages preserve fractional values in the chart, display
+two decimal places, and open details containing every contributing workout's
+exact RPE (including same-day completions) and immutable history link. Missing
+RPE is not zero; empty intervals leave gaps. Long timelines scroll horizontally
+with readable dates and accessible interval details.
+RPE Progress defaults to the last 30 days, weekly intervals, and all workouts
+selected. It supports the same presets and custom 1–366 day ranges, plus
+independent selection of one or more completed workout instances across every
+workout type. Duplicate names/templates remain distinct histories. Individual
+workouts and ordinary programs named Individual workouts remain distinct.
+Reads are scoped to the signed-in athlete and bounded by completion timestamps;
+overall RPE does not require pinned exercise results or write historical data.
 **Sent climbs only** is off by default. It filters individual climbs in the
 charts, summaries, comparisons, and source lists to confirmed sends; completed
 circuit prescriptions still contribute their known volume. Each logged climb
@@ -932,7 +951,8 @@ twenty climbs, server autosave/recovery, trusted finalization, immutable
 detail, and `athlete-free-climbing-many-rows.png`.
 `integration_test/climbing_progress_canary_test.dart` covers
 presets/custom dates, contribution checkboxes and select-all/none, missing-data
-interpretation, grade separation, immutable
+interpretation, grade separation, grade-count pie, overall RPE charts and
+multi-workout RPE selection, immutable
 source navigation, and 105 equal-timestamp completions across page boundaries.
 It runs as athlete and trainer (whose own athlete workspace must not expose the
 client's data), producing `athlete-climbing-progress.png`,
@@ -941,8 +961,10 @@ client's data), producing `athlete-climbing-progress.png`,
 `athlete-climbing-progress-type-groups.png`,
 `athlete-climbing-progress-grade-volume.png`,
 `athlete-climbing-progress-circuits.png`,
-`athlete-climbing-progress-workout-types.png`, and
-`trainer-own-progress-empty.png`. Fixtures are isolated to this test target.
+`athlete-climbing-progress-workout-types.png`,
+`athlete-climbing-grade-pie.png`, `athlete-climbing-rpe.png`,
+`athlete-rpe-progress.png`, `trainer-own-progress-empty.png`, and
+`trainer-own-rpe-empty.png`. Fixtures are isolated to this test target.
 
 Standalone messaging remains a polished empty destination. General training
 load/type/difficulty analytics, training-data export, standalone climbing

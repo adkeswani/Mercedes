@@ -6,8 +6,11 @@ import 'package:stage5/core/release_canary_config.dart';
 import 'package:stage5/core/user_facing_error.dart';
 import 'package:stage5/features/auth/presentation/workspace_page_scaffold.dart';
 import 'package:stage5/features/progress/domain/climbing_progress.dart';
+import 'package:stage5/features/progress/domain/rpe_progress.dart';
 import 'package:stage5/features/progress/presentation/climbing_progress_providers.dart';
+import 'package:stage5/features/progress/presentation/grade_pie_chart.dart';
 import 'package:stage5/features/progress/presentation/progress_line_chart.dart';
+import 'package:stage5/features/progress/presentation/rpe_progress_chart.dart';
 import 'package:stage5/features/progress/presentation/workout_type_pie_chart.dart';
 import 'package:stage5/features/workouts/data/workout_local_day.dart';
 import 'package:stage5/features/workouts/domain/climbing.dart';
@@ -534,6 +537,8 @@ class _ProgressContent extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
+          GradePieChart(summary: current, system: system),
+          const SizedBox(height: 24),
           const _Heading('Attempts and sends'),
           if (!current.sessions.any(
             (session) => session.routes.any((route) => route.system == system),
@@ -556,6 +561,14 @@ class _ProgressContent extends StatelessWidget {
           const SizedBox(height: 24),
         ],
         WorkoutTypePieChart(summary: current),
+        const SizedBox(height: 16),
+        RpeProgressChart(
+          report: RpeProgressReport(
+            report.range,
+            current.sessions.map((session) => session.effort),
+          ),
+          interval: interval,
+        ),
       ],
     );
   }

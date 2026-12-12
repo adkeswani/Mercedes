@@ -31,6 +31,16 @@ class ProgressHubScreen extends StatelessWidget {
           ),
           Card(
             child: ListTile(
+              key: const Key('progress-category-rpe'),
+              leading: const Icon(Icons.monitor_heart_outlined),
+              title: const Text('RPE Progress'),
+              subtitle: const Text('Track workout effort over time'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/athlete/progress/rpe'),
+            ),
+          ),
+          Card(
+            child: ListTile(
               key: const Key('progress-category-activity'),
               leading: const Icon(Icons.fitness_center),
               title: const Text('Exercise progress'),
