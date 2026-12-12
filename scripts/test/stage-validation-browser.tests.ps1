@@ -129,9 +129,30 @@ Assert-True -Condition (@($progressCompletions | Where-Object {
 Assert-True -Condition (@($progressCompletions | Where-Object {
     $_.update.fields.programId.stringValue -eq 'browser-progress-second-program'
 }).Count -eq 1) -Message 'Cross-program selection needs a separate source program.'
-Assert-True -Condition $browserSmokeSource.Contains(
-    "if (`$TestTarget -match 'climbing_progress_canary_test\.dart$')"
-) -Message 'Progress fixtures must not change other browser scenarios.'
+$progressFixtureGate = $fixtureAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.IfStatementAst] -and
+        $node.Clauses[0].Item1.Extent.Text -eq
+            "`$TestTarget -match '(climbing|rpe)_progress_canary_test\.dart$'"
+}, $true)
+Assert-True -Condition ($null -ne $progressFixtureGate) `
+    -Message 'Progress fixtures must remain scoped to climbing and RPE scenarios.'
+$progressFixtureCondition = [scriptblock]::Create(
+    $progressFixtureGate.Clauses[0].Item1.Extent.Text
+)
+foreach ($scenario in @(
+    @{ target = 'climbing_progress_canary_test.dart'; seedsProgress = $true },
+    @{ target = 'rpe_progress_canary_test.dart'; seedsProgress = $true },
+    @{ target = 'activity_progress_canary_test.dart'; seedsProgress = $false },
+    @{ target = 'program_assignment_canary_test.dart'; seedsProgress = $false },
+    @{ target = 'workout_recovery_canary_test.dart'; seedsProgress = $false },
+    @{ target = 'workspace_surfaces_canary_test.dart'; seedsProgress = $false }
+)) {
+    $TestTarget = "integration_test\$($scenario.target)"
+    Assert-True -Condition (
+        (& $progressFixtureCondition) -eq $scenario.seedsProgress
+    ) -Message "Progress fixture isolation failed for $TestTarget."
+}
 
 $exerciseWrites = @(Get-ExerciseProgressBrowserFixtureWrites `
     -ProjectId 'demo-progress' -TrainerId 'trainer' -AthleteId 'athlete' `
