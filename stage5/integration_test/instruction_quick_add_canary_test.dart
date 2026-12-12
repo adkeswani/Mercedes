@@ -98,9 +98,14 @@ void main() {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final created = await waits.runStep(
       'read created instructions from emulator',
-      () async => (await repository.watchAll(uid).first)
-          .where((instruction) => names.contains(instruction.name))
-          .toList(),
+      () => repository
+          .watchAll(uid)
+          .map(
+            (instructions) => instructions
+                .where((instruction) => names.contains(instruction.name))
+                .toList(),
+          )
+          .firstWhere((instructions) => instructions.length == names.length),
     );
     expect(created, hasLength(3));
     for (final instruction in created) {
