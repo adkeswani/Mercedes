@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import 'package:stage5/features/auth/presentation/web_workspace_shell.dart';
 import 'package:stage5/features/exercises/data/exercise_template_repository.dart';
 import 'package:stage5/features/exercises/domain/exercise_template.dart';
 import 'package:stage5/features/exercises/presentation/exercise_quick_add_dialog.dart';
+import 'package:stage5/features/library/domain/library_metadata.dart';
 import 'package:stage5/main.dart' as app;
 
 import 'support/browser_test_wait.dart';
@@ -101,38 +103,25 @@ void main() {
 
     final repository = ExerciseTemplateRepository();
     final uid = FirebaseAuth.instance.currentUser!.uid;
-    var created = <ExerciseTemplate>[];
-    var observedNames = <String>[];
-    Object? readError;
-    StackTrace? readStack;
-    final subscription = repository.watchAll(uid).listen(
-      (instructions) {
-        observedNames =
-            instructions.map((instruction) => instruction.name).toList();
-        created = instructions
+    final created = await waits.runStep(
+      'read committed instructions from emulator',
+      () async {
+        final headers = await FirebaseFirestore.instance
+            .collection('exerciseTemplates')
+            .where('createdBy', isEqualTo: uid)
+            .where('deletedAt', isNull: true)
+            .orderBy('updatedAt', descending: true)
+            .limit(maxLibraryItemsPerView)
+            .get(const GetOptions(source: Source.server));
+        final instructions = await Future.wait(
+          headers.docs.map((header) => repository.getById(header.id)),
+        );
+        return instructions
+            .whereType<ExerciseTemplate>()
             .where((instruction) => names.contains(instruction.name))
             .toList();
       },
-      onError: (Object error, StackTrace stack) {
-        readError = error;
-        readStack = stack;
-      },
     );
-    try {
-      await waits.waitForCondition(
-        condition: 'read created instructions from emulator',
-        isSatisfied: () {
-          if (readError != null) {
-            Error.throwWithStackTrace(readError!, readStack!);
-          }
-          return created.length == names.length;
-        },
-        pump: () => tester.pump(const Duration(milliseconds: 100)),
-        details: () => 'Expected names: $names; observed: $observedNames',
-      );
-    } finally {
-      await subscription.cancel();
-    }
     expect(created, hasLength(3));
     for (final instruction in created) {
       final index = names.indexOf(instruction.name);
