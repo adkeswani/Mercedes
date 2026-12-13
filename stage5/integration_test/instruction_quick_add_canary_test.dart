@@ -38,8 +38,12 @@ void main() {
           pump: () => tester.pump(const Duration(milliseconds: 100)),
         );
     Future<void> tap(Finder finder) async {
+      await wait(
+          'control mounted: $finder', () => finder.evaluate().isNotEmpty);
       await tester.ensureVisible(finder);
       await tester.pumpAndSettle();
+      await wait('control ready: $finder',
+          () => finder.hitTestable().evaluate().isNotEmpty);
       await tester.tap(finder);
       await tester.pumpAndSettle();
     }
