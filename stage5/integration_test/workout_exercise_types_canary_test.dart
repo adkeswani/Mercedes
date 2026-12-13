@@ -241,12 +241,13 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byKey(WorkoutCompletionScreen.titleKey), findsOneWidget,
               reason: 'Invalid input must keep the completion screen open.');
-          final weights = find.widgetWithText(TextField, 'Weight (lb)');
-          final weight = weights.first;
+          final weight =
+              find.byKey(const ValueKey('set-weight-slot-standard-0'));
+          await binding.takeScreenshot('athlete-workout-validation');
           await waits.waitForCondition(
             condition: 'invalid weight automatically scrolled into view',
             isSatisfied: () =>
-                weights.evaluate().isNotEmpty &&
+                weight.evaluate().isNotEmpty &&
                 weight.hitTestable().evaluate().isNotEmpty &&
                 tester.widget<TextField>(weight).decoration!.errorText != null,
             pump: () => tester.pump(const Duration(milliseconds: 100)),
