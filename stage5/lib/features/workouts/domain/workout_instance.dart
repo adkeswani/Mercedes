@@ -299,11 +299,11 @@ class ExerciseSetActual {
   final int weight;
 
   void validate() {
-    if (reps < 1 ||
+    if (reps < 0 ||
         reps > 999999999999999 ||
         weight < 0 ||
         weight > 999999999999999) {
-      throw ArgumentError('Set reps must be positive and weight nonnegative, '
+      throw ArgumentError('Set reps and weight must be nonnegative, '
           'using at most 15 digits');
     }
   }
@@ -318,7 +318,7 @@ class ExerciseSetActual {
 
   static List<ExerciseSetActual> decode(Object encoded) {
     if (encoded is! String ||
-        RegExp(r'^[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14})(?:\|[1-9][0-9]{0,14}:(?:0|[1-9][0-9]{0,14})){0,49}$')
+        RegExp(r'^(?:0|[1-9][0-9]{0,14}):(?:0|[1-9][0-9]{0,14})(?:\|(?:0|[1-9][0-9]{0,14}):(?:0|[1-9][0-9]{0,14})){0,49}$')
                 .firstMatch(encoded)
                 ?.end !=
             encoded.length) {
@@ -546,8 +546,8 @@ class ExerciseActual {
     if (sets != null && sets! < 1) {
       throw ArgumentError('sets must be >= 1 when provided');
     }
-    if (reps != null && reps! < 1) {
-      throw ArgumentError('reps must be >= 1 when provided');
+    if (reps != null && reps! < 0) {
+      throw ArgumentError('reps must be >= 0 when provided');
     }
     if (weight != null && weight! < 0) {
       throw ArgumentError('weight must be >= 0 lb when provided');

@@ -55,7 +55,10 @@ class _WorkoutCompletionScreenState
   List<WorkoutBlock> _blocks = [];
   final Map<String, ExerciseActual> _actuals = {};
   final Map<String, Map<String, dynamic>> _slotInputs = {};
-  int _climbingRestoreRevision = 0;
+  final _sectionKeys = <String, GlobalKey>{};
+  final _exerciseCardKeys = <String, GlobalKey<_ExerciseEntryCardState>>{};
+  final _climbingCardKeys = <String, GlobalKey<ClimbingCompletionCardState>>{};
+  bool _showInputErrors = false;
   _WorkoutLoadState _loadState = _WorkoutLoadState.loading;
   _DraftSaveState _saveState = _DraftSaveState.saved;
   Timer? _saveDebounce;
@@ -112,7 +115,10 @@ class _WorkoutCompletionScreenState
     _blocks = [];
     _actuals.clear();
     _slotInputs.clear();
-    _climbingRestoreRevision++;
+    _sectionKeys.clear();
+    _exerciseCardKeys.clear();
+    _climbingCardKeys.clear();
+    _showInputErrors = false;
     _loadState = _WorkoutLoadState.loading;
     _saveState = _DraftSaveState.saved;
     _recoveryMessage = null;
@@ -268,6 +274,8 @@ class _WorkoutCompletionScreenState
   }
 
   void _restoreClimbingInputs(WorkoutCompletionDraft? draft) {
+    _exerciseCardKeys.clear();
+    _climbingCardKeys.clear();
     final inputs = <String, Map<String, dynamic>>{};
     for (final block in _blocks) {
       if (block is ClimbingCircuitBlock || block is FreeClimbingBlock) {
@@ -287,7 +295,6 @@ class _WorkoutCompletionScreenState
     _slotInputs
       ..clear()
       ..addAll(inputs);
-    _climbingRestoreRevision++;
   }
 
   Future<void> _saveDraft() async {
@@ -484,6 +491,33 @@ class _WorkoutCompletionScreenState
     final generation = _loadGeneration;
     final instanceId = widget.instanceId;
     final draftRepository = _draftRepository;
+    final actuals = <ExerciseActual>[];
+    String? invalidSlot;
+    for (final block in _blocks) {
+      for (final slot in block.slots) {
+        try {
+          actuals.add(
+            block is ClimbingCircuitBlock || block is FreeClimbingBlock
+                ? climbingActualFromInput(block, _slotInputs[slot.slotId]!)
+                : activityActualFromInput(
+                    block, slot, _slotInputs[slot.slotId] ?? {}),
+          );
+        } on FormatException {
+          invalidSlot ??= slot.slotId;
+        } on ArgumentError {
+          invalidSlot ??= slot.slotId;
+        }
+      }
+    }
+    if (invalidSlot != null) {
+      setState(() => _showInputErrors = true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Check highlighted fields.',
+            key: Key('workout-completion-error')),
+      ));
+      await _revealInvalidInput(invalidSlot, generation);
+      return;
+    }
     _saveDebounce?.cancel();
     setState(() => _isLoading = true);
     try {
@@ -501,16 +535,7 @@ class _WorkoutCompletionScreenState
         expectedWorkoutTemplateVersion: _instance!.workoutTemplateVersion,
         rpe: _rpe,
         durationMinutes: _durationMinutes,
-        actuals: [
-          for (final block in _blocks)
-            if (block is ClimbingCircuitBlock || block is FreeClimbingBlock)
-              climbingActualFromInput(
-                  block, _slotInputs[block.slots.single.slotId]!)
-            else
-              for (final slot in block.slots)
-                activityActualFromInput(
-                    block, slot, _slotInputs[slot.slotId] ?? {}),
-        ],
+        actuals: actuals,
         athleteNotes: _notesController.text.trim().isEmpty
             ? null
             : _notesController.text.trim(),
@@ -558,6 +583,36 @@ class _WorkoutCompletionScreenState
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _revealInvalidInput(String slotId, int generation) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await WidgetsBinding.instance.endOfFrame;
+    final key = _sectionKeys[slotId]!;
+    // Unvisited exercises are lazy list children. Build them before revealing
+    // the exact field; validation itself always reads every raw draft input.
+    if (key.currentContext == null) {
+      _scrollController.jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    while (mounted &&
+        generation == _loadGeneration &&
+        key.currentContext == null) {
+      final position = _scrollController.position;
+      if (position.pixels >= position.maxScrollExtent) return;
+      _scrollController.jumpTo(
+          (position.pixels + position.viewportDimension * .8)
+              .clamp(position.minScrollExtent, position.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted || generation != _loadGeneration) return;
+    final sectionContext = key.currentContext;
+    if (sectionContext == null) return;
+    await Scrollable.ensureVisible(sectionContext,
+        duration: const Duration(milliseconds: 200));
+    if (!mounted || generation != _loadGeneration) return;
+    await _exerciseCardKeys[slotId]?.currentState?.revealFirstError();
+    await _climbingCardKeys[slotId]?.currentState?.revealFirstError();
   }
 
   @override
@@ -854,69 +909,76 @@ class _WorkoutCompletionScreenState
     required bool showExerciseNumbers,
   }) {
     final summary = _blockSummary(block);
-    return Column(
-      key: ValueKey('exercise-section-${slot.slotId}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (showExerciseNumbers) ...[
-          Text('Exercise ${index + 1} of $total',
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-        ],
-        if (summary != null &&
-            (showExerciseNumbers || slot == block.slots.first)) ...[
-          Text(summary,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                  )),
-          const SizedBox(height: 8),
-        ],
-        if (block is ClimbingCircuitBlock || block is FreeClimbingBlock)
-          ClimbingCompletionCard(
-            key: ValueKey('${block.blockId}-$_climbingRestoreRevision'),
-            block: block,
-            recordingEnabled: _isAthlete && !instance.isCompleted,
-            initialInput: _slotInputs[slot.slotId],
-            actual: instance.actualsBySlot[slot.slotId],
-            exerciseContent:
-                ((block is ClimbingCircuitBlock && block.hasExercise) ||
-                        (block is FreeClimbingBlock && block.hasExercise))
-                    ? _ClimbingExerciseContent(slot: block.slots.single)
-                    : null,
-            onChanged: (input) {
-              _slotInputs[slot.slotId] = input;
-              _scheduleSave();
-            },
-          )
-        else
-          KeyedSubtree(
-            key: ValueKey(slot.slotId),
-            child: _ExerciseEntryCard(
-              key: ValueKey('${slot.slotId}-$_climbingRestoreRevision'),
-              slot: slot,
+    return KeyedSubtree(
+      key: _sectionKeys.putIfAbsent(slot.slotId, GlobalKey.new),
+      child: Column(
+        key: ValueKey('exercise-section-${slot.slotId}'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showExerciseNumbers) ...[
+            Text('Exercise ${index + 1} of $total',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+          ],
+          if (summary != null &&
+              (showExerciseNumbers || slot == block.slots.first)) ...[
+            Text(summary,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    )),
+            const SizedBox(height: 8),
+          ],
+          if (block is ClimbingCircuitBlock || block is FreeClimbingBlock)
+            ClimbingCompletionCard(
+              key: _climbingCardKeys.putIfAbsent(
+                  slot.slotId, GlobalKey<ClimbingCompletionCardState>.new),
               block: block,
-              isAthlete: _isAthlete,
               recordingEnabled: _isAthlete && !instance.isCompleted,
-              onActualChanged: _onActualChanged,
-              initialActual: _actuals[slot.slotId],
+              showInputErrors: _showInputErrors,
               initialInput: _slotInputs[slot.slotId],
-              onInputChanged: (input) {
+              actual: instance.actualsBySlot[slot.slotId],
+              exerciseContent:
+                  ((block is ClimbingCircuitBlock && block.hasExercise) ||
+                          (block is FreeClimbingBlock && block.hasExercise))
+                      ? _ClimbingExerciseContent(slot: block.slots.single)
+                      : null,
+              onChanged: (input) {
                 _slotInputs[slot.slotId] = input;
                 _scheduleSave();
               },
+            )
+          else
+            KeyedSubtree(
+              key: ValueKey(slot.slotId),
+              child: _ExerciseEntryCard(
+                key: _exerciseCardKeys.putIfAbsent(
+                    slot.slotId, GlobalKey<_ExerciseEntryCardState>.new),
+                slot: slot,
+                block: block,
+                isAthlete: _isAthlete,
+                recordingEnabled: _isAthlete && !instance.isCompleted,
+                showInputErrors: _showInputErrors,
+                onActualChanged: _onActualChanged,
+                initialActual: _actuals[slot.slotId],
+                initialInput: _slotInputs[slot.slotId],
+                onInputChanged: (input) {
+                  _slotInputs[slot.slotId] = input;
+                  _scheduleSave();
+                },
+              ),
             ),
-          ),
-        if (index + 1 < total)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Divider(
-              key: ValueKey('exercise-separator-${slot.slotId}'),
-              height: 3,
-              thickness: 3,
-              color: Theme.of(context).colorScheme.outline,
+          if (index + 1 < total)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Divider(
+                key: ValueKey('exercise-separator-${slot.slotId}'),
+                height: 3,
+                thickness: 3,
+                color: Theme.of(context).colorScheme.outline,
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1205,6 +1267,7 @@ class _ExerciseEntryCard extends ConsumerStatefulWidget {
     required this.recordingEnabled,
     required this.onActualChanged,
     required this.onInputChanged,
+    required this.showInputErrors,
     this.initialActual,
     this.initialInput,
     super.key,
@@ -1221,6 +1284,7 @@ class _ExerciseEntryCard extends ConsumerStatefulWidget {
   final ExerciseActual? initialActual;
   final Map<String, dynamic>? initialInput;
   final ValueChanged<Map<String, dynamic>> onInputChanged;
+  final bool showInputErrors;
 
   @override
   ConsumerState<_ExerciseEntryCard> createState() => _ExerciseEntryCardState();
@@ -1238,6 +1302,63 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
   int? _restElapsedSeconds;
   int? _workTimerTargetSeconds;
   int? _restTimerTargetSeconds;
+  final _fieldKeys = <TextEditingController, GlobalKey>{};
+  final _setListErrorKey = GlobalKey();
+  GlobalKey? _firstInvalidField;
+
+  Future<void> revealFirstError() async {
+    setState(() => _expanded = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final fieldContext = _firstInvalidField?.currentContext;
+    if (fieldContext != null) {
+      await Scrollable.ensureVisible(fieldContext,
+          alignment: .2, duration: const Duration(milliseconds: 200));
+    }
+  }
+
+  Widget _numberInput(TextEditingController controller, String label,
+      {Key? key, bool requiredValue = false, int? maximum}) {
+    final text = controller.text.trim();
+    final invalid = widget.showInputErrors &&
+        activityIntegerError(text,
+                label: label,
+                minimum: 0,
+                maximum: maximum,
+                requiredValue: requiredValue) !=
+            null;
+    final fieldKey = _fieldKeys.putIfAbsent(controller, GlobalKey.new);
+    if (invalid) _firstInvalidField ??= fieldKey;
+    final value = int.tryParse(text);
+    final error = !invalid
+        ? null
+        : text.isEmpty
+            ? 'Enter ${label.toLowerCase()}'
+            : value != null && value < 0
+                ? 'Use 0 or more'
+                : maximum != null && value != null && value > maximum
+                    ? 'Use at most 15 digits'
+                    : 'Use a whole number';
+    return SizedBox(
+      key: fieldKey,
+      child: TextField(
+        key: key,
+        controller: controller,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+          errorText: error,
+          errorMaxLines: 2,
+        ),
+        onChanged: (_) {
+          setState(() {});
+          _emitActual();
+        },
+      ),
+    );
+  }
 
   @override
   bool get wantKeepAlive => widget.recordingEnabled;
@@ -1392,6 +1513,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    _firstInvalidField = null;
     final theme = Theme.of(context);
     final slot = widget.slot;
     final exerciseVersion = ref.watch(
@@ -1503,16 +1625,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: _attemptsController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Attempts',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: (_) => _emitActual(),
-          ),
+          _numberInput(_attemptsController, 'Attempts'),
           const SizedBox(height: 8),
           CheckboxListTile(
             value: _sent,
@@ -1539,16 +1652,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
             onTargetChanged: (seconds) => _workTimerTargetSeconds = seconds,
           ),
           const SizedBox(height: 8),
-          TextField(
-            controller: _roundsController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Rounds completed',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: (_) => _emitActual(),
-          ),
+          _numberInput(_roundsController, 'Rounds completed'),
         ],
       );
     }
@@ -1568,16 +1672,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
             },
           ),
           const SizedBox(height: 8),
-          TextField(
-            controller: _durationController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Duration (seconds)',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: (_) => _emitActual(),
-          ),
+          _numberInput(_durationController, 'Duration (seconds)'),
         ],
       );
     }
@@ -1588,7 +1683,19 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
         block.rounds > 1 &&
         !_legacyDraft &&
         _setControllers.length == setsPerRound * block.rounds;
+    final setListError = _legacyDraft
+        ? 'Confirm recorded sets.'
+        : _setControllers.isEmpty
+            ? 'Add at least one set.'
+            : null;
+    if (widget.showInputErrors && setListError != null) {
+      _firstInvalidField = _setListErrorKey;
+    }
     return Column(children: [
+      if (widget.showInputErrors && setListError != null)
+        Text(setListError,
+            key: _setListErrorKey,
+            style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (_legacyDraft)
         const Text('Individual sets were not recorded in this saved progress. '
             'Enter and confirm the sets you completed before finishing.'),
@@ -1613,37 +1720,27 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
         Padding(
           key: ObjectKey(_setControllers[i].$1),
           padding: const EdgeInsets.only(bottom: 8),
-          child: Row(children: [
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Set ${i + 1}'),
             const SizedBox(width: 8),
             Expanded(
-                child: TextField(
-              key: ValueKey('set-reps-${widget.slot.slotId}-$i'),
-              controller: _setControllers[i].$1,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Reps',
-                  border: OutlineInputBorder(),
-                  isDense: true),
-              onChanged: (_) => _emitActual(),
-            )),
+                child: _numberInput(_setControllers[i].$1, 'Reps',
+                    key: ValueKey('set-reps-${widget.slot.slotId}-$i'),
+                    requiredValue: true,
+                    maximum: 999999999999999)),
             const SizedBox(width: 8),
             Expanded(
-                child: TextField(
-              key: ValueKey('set-weight-${widget.slot.slotId}-$i'),
-              controller: _setControllers[i].$2,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Weight (lb)',
-                  border: OutlineInputBorder(),
-                  isDense: true),
-              onChanged: (_) => _emitActual(),
-            )),
+                child: _numberInput(_setControllers[i].$2, 'Weight (lb)',
+                    key: ValueKey('set-weight-${widget.slot.slotId}-$i'),
+                    requiredValue: true,
+                    maximum: 999999999999999)),
             IconButton(
               tooltip: 'Remove set ${i + 1}',
               onPressed: () {
                 final removed = _setControllers[i];
                 setState(() => _setControllers.removeAt(i));
+                _fieldKeys.remove(removed.$1);
+                _fieldKeys.remove(removed.$2);
                 _emitActual();
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   removed.$1.dispose();

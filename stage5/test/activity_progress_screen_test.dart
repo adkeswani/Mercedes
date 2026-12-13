@@ -139,6 +139,42 @@ void main() {
     expect(find.text('Check your connection and try again.'), findsOneWidget);
   });
 
+  testWidgets('all-zero reps remain visible chart points and open history',
+      (tester) async {
+    final source = ActivityObservation.fromWorkout(
+        progressInstance(id: 'zero-attempt', actuals: [
+          ExerciseActual(
+              exerciseId: 'instructions',
+              slotId: 'bench',
+              mode: ExerciseMode.reps,
+              setResults: const [
+                ExerciseSetActual(reps: 0, weight: 50),
+                ExerciseSetActual(reps: 0, weight: 0),
+              ]),
+        ]),
+        version,
+        workoutName: 'Strength workout');
+    await pump(tester, source: source);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    final paint = find.byKey(const Key('progress-exercise-reps-lines'));
+    final painter =
+        tester.widget<CustomPaint>(paint).painter! as ProgressLineChartPainter;
+    expect(painter.series.single.values, [0, 0]);
+    expect(painter.maximum, 1);
+    final size = tester.getSize(paint);
+    expect(painter.markerPositions(size)['reps']!.map((point) => point!.dy),
+        everyElement(ProgressLineChartPainter.plotRect(size).bottom));
+    expect(find.text('No recorded data in this range.'), findsNothing);
+    expect(find.textContaining('Set 1: 0 reps / 50 lb'), findsOneWidget);
+    final point = find.byKey(const Key('progress-exercise-reps-0'));
+    await tester.ensureVisible(point);
+    await tester.pumpAndSettle();
+    await tester.tap(point);
+    await tester.pumpAndSettle();
+    expect(find.text('Pinned zero-attempt'), findsOneWidget);
+  });
+
   testWidgets(
       'same-named activities remain distinguishable without internal versions',
       (tester) async {

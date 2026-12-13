@@ -1199,7 +1199,7 @@ service cloud.firestore {
                  || (data.sets is int && data.sets >= 1))
              && (!('reps' in data)
                  || data.reps == null
-                 || (data.reps is int && data.reps >= 1))
+                 || (data.reps is int && data.reps >= 0))
              && (!('durationSeconds' in data)
                  || data.durationSeconds == null
                  || (data.durationSeconds is int
@@ -1229,7 +1229,7 @@ service cloud.firestore {
     // the final set without consuming the fifty-slot snapshot lookup budget.
     function validRecordedSets(data) {
       return data.setResults is string
-             && data.setResults.matches('^[1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14})([|][1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14})){0,49}$')
+             && data.setResults.matches('^(0|[1-9][0-9]{0,14}):(0|[1-9][0-9]{0,14})([|](0|[1-9][0-9]{0,14}):(0|[1-9][0-9]{0,14})){0,49}$')
              && data.mode == 'reps'
              && data.get('sets', null) == null
              && data.get('reps', null) == null
@@ -1317,7 +1317,7 @@ service cloud.firestore {
                && prescription.mode == 'reps')
              || (data.mode == 'reps'
                  && (('setResults' in data) ? validRecordedSets(data)
-                     : (data.reps is int && data.reps >= 1
+                     : (data.reps is int && data.reps >= 0
                         && data.weight is int && data.weight >= 0)));
     }
 

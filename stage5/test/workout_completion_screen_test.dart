@@ -1120,6 +1120,110 @@ void main() {
   });
 
   testWidgets(
+      'completion expands and scrolls to invalid sets while raw drafts autosave',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await changeToCircuit(3, 3);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    final reps = find.byKey(const ValueKey('set-reps-slot-pushup-0'));
+    final weight = find.byKey(const ValueKey('set-weight-slot-pushup-0'));
+    await tester.ensureVisible(reps);
+    await tester.enterText(reps, '');
+    await tester.enterText(weight, 'bad');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    final rows =
+        localStore.value!.slotInputs['slot-pushup']!['setInputs'] as List;
+    expect(rows.first, {'reps': '', 'weight': 'bad'});
+    final collapse = find.descendant(
+        of: find.byKey(const ValueKey('slot-pushup')),
+        matching: find.byIcon(Icons.expand_less));
+    await tester.ensureVisible(collapse);
+    await tester.pumpAndSettle();
+    await tester.tap(collapse);
+    await tester.pumpAndSettle();
+    expect(reps, findsNothing);
+    await tester.scrollUntilVisible(find.text('Mark as Completed'), 300,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Mark as Completed'));
+    await tester.pumpAndSettle();
+    expect(reps.hitTestable(), findsOneWidget);
+    expect(tester.widget<TextField>(reps).decoration!.errorText, 'Enter reps');
+    expect(tester.widget<TextField>(weight).decoration!.errorText,
+        'Use a whole number');
+    expect(tester.widget<TextField>(reps).controller!.text, '');
+    expect(
+        (await firestore.collection('workoutInstances').doc('instance-2').get())
+            .data()!['status'],
+        'scheduled');
+    final saved = localStore.value!;
+    await container.read(workoutCompletionDraftRepositoryProvider).save(
+          WorkoutCompletionDraft.fromMap({
+            ...saved.toMap(),
+            'revision': saved.revision + 3,
+            'clientId': 'other-tab',
+          }),
+        );
+    await tester.enterText(weight, '42');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(weight).controller!.text, 'bad');
+    expect(tester.widget<TextField>(reps).decoration!.errorText, 'Enter reps');
+    expect(tester.widget<TextField>(weight).decoration!.errorText,
+        'Use a whole number');
+    await tester.enterText(reps, '0');
+    await tester.enterText(weight, '0');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(reps).decoration!.errorText, isNull);
+    expect(tester.widget<TextField>(weight).decoration!.errorText, isNull);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(
+        (localStore.value!.slotInputs['slot-pushup']!['setInputs'] as List)
+            .first,
+        {'reps': '0', 'weight': '0'});
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(reps).controller!.text, '0');
+    expect(tester.widget<TextField>(weight).controller!.text, '0');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a late circuit field is revealed rather than just its card',
+      (tester) async {
+    await changeToCircuit(3, 3);
+    await pumpScreen(tester, id: 'instance-2');
+    await tester.pumpAndSettle();
+    final weight = find.byKey(const ValueKey('set-weight-slot-pushup-8'));
+    await tester.ensureVisible(weight);
+    await tester.pumpAndSettle();
+    await tester.enterText(weight, '-1');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.scrollUntilVisible(find.text('Mark as Completed'), 300,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Mark as Completed'));
+    await tester.pumpAndSettle();
+    expect(weight.hitTestable(), findsOneWidget);
+    expect(tester.widget<TextField>(weight).decoration!.errorText,
+        'Use 0 or more');
+    expect(find.text('Check highlighted fields.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
       'standard exercise card shows media/instructions by default, '
       'collapses, and records sets/reps/weight actuals', (tester) async {
     await _seedWorkoutWithExercises(firestore);
@@ -1164,7 +1268,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add set'));
     await tester.pump();
-    await tester.enterText(find.widgetWithText(TextField, 'Reps').last, '6');
+    await tester.enterText(find.widgetWithText(TextField, 'Reps').last, '0');
     await tester.enterText(
         find.widgetWithText(TextField, 'Weight (lb)').last, '65');
     FocusManager.instance.primaryFocus?.unfocus();
@@ -1186,14 +1290,14 @@ void main() {
         .collection('slotResults')
         .doc('slot-pushup')
         .get();
-    expect(results.data()?['setResults'], '12:60|10:0|6:65');
+    expect(results.data()?['setResults'], '12:60|10:0|0:65');
     expect(results.data()?['reps'], isNull);
     expect(results.data()?['weight'], isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await pumpScreen(tester, id: 'instance-2');
     await tester.pumpAndSettle();
-    expect(find.textContaining('Set 3: 6 reps / 65 lb'), findsOneWidget);
+    expect(find.textContaining('Set 3: 0 reps / 65 lb'), findsOneWidget);
     expect(find.text('Add set'), findsNothing);
   });
 

@@ -81,7 +81,7 @@ function incompatibleCompletion(instance, version, results, childSlots = []) {
     if (!result || result.exerciseId !== slot.exerciseId ||
         result.mode !== "reps" ||
         (result.setResults != null ? !validRecordedSets(result) :
-          (!Number.isSafeInteger(result.reps) || result.reps < 1 ||
+          (!Number.isSafeInteger(result.reps) || result.reps < 0 ||
            !Number.isSafeInteger(result.weight) || result.weight < 0)) ||
         (result.sets != null && (!Number.isSafeInteger(result.sets) || result.sets < 1))) {
       return true;
@@ -91,13 +91,13 @@ function incompatibleCompletion(instance, version, results, childSlots = []) {
   return [...results.map((r) => r.data), ...Object.values(inline), ...legacy]
     .some((r) => !r.climbingType &&
       ((r.setResults != null && !validRecordedSets(r)) ||
-       (r.reps != null && (!Number.isSafeInteger(r.reps) || r.reps < 1)) ||
+       (r.reps != null && (!Number.isSafeInteger(r.reps) || r.reps < 0)) ||
        (r.weight != null && (!Number.isSafeInteger(r.weight) || r.weight < 0))));
 }
 
 function validRecordedSets(result) {
   return typeof result.setResults === "string" &&
-    /^[1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14})(\|[1-9][0-9]{0,14}:(0|[1-9][0-9]{0,14}))*$/.test(result.setResults) &&
+    /^(0|[1-9][0-9]{0,14}):(0|[1-9][0-9]{0,14})(\|(0|[1-9][0-9]{0,14}):(0|[1-9][0-9]{0,14}))*$/.test(result.setResults) &&
     result.mode === "reps" &&
     ["sets", "reps", "weight", "durationSeconds", "roundsCompleted", "attempts", "sent"]
       .every((key) => result[key] == null);

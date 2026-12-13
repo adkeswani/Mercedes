@@ -85,7 +85,7 @@ void main() {
       weight: weight);
 
   test(
-      'requires whole reps and weight but permits zero added weight and absent sets',
+      'requires whole reps and weight but permits explicit zeros and absent sets',
       () {
     final activity = slot();
     final block =
@@ -95,7 +95,11 @@ void main() {
     expect(actual.reps, 8);
     expect(actual.weight, 0);
     expect(actual.sets, isNull);
-    for (final invalid in ['', '0', '-1', '8-12', '2.5', 'eight']) {
+    expect(
+        activityActualFromInput(block, activity, {'reps': '0', 'weight': '0'})
+            .reps,
+        0);
+    for (final invalid in ['', '-1', '8-12', '2.5', 'eight']) {
       expect(
           () => activityActualFromInput(
               block, activity, {'reps': invalid, 'weight': '0'}),
@@ -163,9 +167,9 @@ void main() {
         ExerciseActual.fromMap(actual.toMap(), slotId: activity.slotId);
     expect(restored.recordedSetSummary, contains('Set 2: 6 reps / 55 lb'));
     for (final invalid in [
-      '0:50',
+      '-1:50',
       '8:50|6:-1',
-      '8:50|0:55',
+      '8:50|-1:55',
       '8:50|6:2.5',
       '8:50\n',
       ''
@@ -193,6 +197,37 @@ void main() {
                 setResults: actual.setResults,
                 reps: 8)
             .validate(),
+        throwsArgumentError);
+  });
+
+  test('zero-rep sets round-trip without converting blank drafts to zero', () {
+    final activity = slot();
+    final block =
+        StandardExerciseBlock(blockId: 'b', sortOrder: 0, exercise: activity);
+    final blank = initialActivityInput(block, activity, null);
+    expect(blank['setInputs'], [
+      {'reps': '', 'weight': ''}
+    ]);
+    final input = {
+      'setInputs': [
+        {'reps': '0', 'weight': '50'},
+        {'reps': '', 'weight': 'invalid'},
+      ]
+    };
+    expect(decodeActivityInput(encodeActivityInput(input))['setInputs'],
+        input['setInputs']);
+    expect(() => activityActualFromInput(block, activity, input),
+        throwsFormatException);
+    input['setInputs']![1] = {'reps': '0', 'weight': '0'};
+    final actual = activityActualFromInput(block, activity, input);
+    expect(actual.toMap()['setResults'], '0:50|0:0');
+    final restored =
+        ExerciseActual.fromMap(actual.toMap(), slotId: activity.slotId);
+    expect(restored.setResults!.map((set) => set.reps), [0, 0]);
+    for (final encoded in ['00:50', ':50', '0:', '0:50|-1:0']) {
+      expect(() => ExerciseSetActual.decode(encoded), throwsFormatException);
+    }
+    expect(const ExerciseSetActual(reps: -1, weight: 0).validate,
         throwsArgumentError);
   });
 

@@ -426,8 +426,9 @@ void main() {
     await tester.pump();
     expect(find.text('Enter 1+'), findsOneWidget);
     await complete(tester);
-    expect(find.textContaining('positive whole number of attempts'),
-        findsOneWidget);
+    expect(find.text('Check highlighted fields.'), findsOneWidget);
+    expect(count.hitTestable(), findsOneWidget);
+    expect(find.text('Enter 1+'), findsOneWidget);
     expect(
         (await WorkoutInstanceRepository(firestore: firestore)
                 .getById('instance'))!

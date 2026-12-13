@@ -99,8 +99,8 @@ void main() {
           for (var i = 0; i < 3; i++) {
             await tester.ensureVisible(reps.at(i));
             await tester.pumpAndSettle();
-            await tester.enterText(reps.at(i), '${10 - i}');
-            await tester.enterText(weight.at(i), '${20 + i * 5}');
+            await tester.enterText(reps.at(i), '${i == 2 ? 0 : 10 - i}');
+            await tester.enterText(weight.at(i), i == 0 ? '' : '${20 + i * 5}');
           }
           // Finish the web text-input session before opening the timer dialog.
           FocusManager.instance.primaryFocus?.unfocus();
@@ -108,11 +108,11 @@ void main() {
           for (var i = 0; i < 3; i++) {
             expect(
               tester.widget<TextField>(reps.at(i)).controller!.text,
-              '${10 - i}',
+              '${i == 2 ? 0 : 10 - i}',
             );
             expect(
               tester.widget<TextField>(weight.at(i)).controller!.text,
-              '${20 + i * 5}',
+              i == 0 ? '' : '${20 + i * 5}',
             );
           }
         },
@@ -235,6 +235,52 @@ void main() {
         ),
       );
       await waits.runStep(
+        'reject blank weight and reveal its inline error',
+        () async {
+          await tester.tap(find.text('Mark as Completed'));
+          await tester.pumpAndSettle();
+          expect(find.byKey(WorkoutCompletionScreen.titleKey), findsOneWidget,
+              reason: 'Invalid input must keep the completion screen open.');
+          final weights = find.widgetWithText(TextField, 'Weight (lb)');
+          final weight = weights.first;
+          await waits.waitForCondition(
+            condition: 'invalid weight automatically scrolled into view',
+            isSatisfied: () =>
+                weights.evaluate().isNotEmpty &&
+                weight.hitTestable().evaluate().isNotEmpty &&
+                tester.widget<TextField>(weight).decoration!.errorText != null,
+            pump: () => tester.pump(const Duration(milliseconds: 100)),
+            details: () => tester
+                .widgetList<Text>(find.byType(Text))
+                .map((text) => text.data)
+                .whereType<String>()
+                .join(' | '),
+          );
+          expect(tester.widget<TextField>(weight).controller!.text, '');
+          expect(tester.widget<TextField>(weight).decoration!.errorText,
+              'Enter weight (lb)');
+          await tester.enterText(weight, '20');
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          expect(
+              tester.widget<TextField>(weight).decoration!.errorText, isNull);
+          await waits.waitForCondition(
+            condition: 'expected validation message dismissed',
+            isSatisfied: () => find
+                .byKey(const Key('workout-completion-error'))
+                .evaluate()
+                .isEmpty,
+            pump: () => tester.pump(const Duration(milliseconds: 100)),
+          );
+          await tester.scrollUntilVisible(
+            find.text('Mark as Completed'),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+        },
+        timeout: const Duration(seconds: 40),
+      );
+      await waits.runStep(
         'submit workout completion',
         () => tester.tap(find.text('Mark as Completed')),
       );
@@ -272,7 +318,7 @@ void main() {
           'slot-amrap',
         ]),
       );
-      expect(bySlotId['slot-standard']?['setResults'], '10:20|9:25|8:30');
+      expect(bySlotId['slot-standard']?['setResults'], '10:20|9:25|0:30');
       expect(bySlotId['slot-standard']?['reps'], isNull);
       expect(bySlotId['slot-standard']?['weight'], isNull);
       expect(bySlotId['slot-timed']?['durationSeconds'], 35);

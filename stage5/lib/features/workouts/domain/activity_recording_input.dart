@@ -117,7 +117,7 @@ ExerciseActual activityActualFromInput(
             for (final row in rows)
               ExerciseSetActual(
                 reps: parseActivityInteger(row['reps'] as String,
-                    label: 'Set reps', minimum: 1, requiredValue: true)!,
+                    label: 'Set reps', minimum: 0, requiredValue: true)!,
                 weight: parseActivityInteger(row['weight'] as String,
                     label: 'Set weight (lb)', minimum: 0, requiredValue: true)!,
               ),
@@ -125,7 +125,7 @@ ExerciseActual activityActualFromInput(
         : null,
     sets: repsMode && rows == null ? number('sets', 'Sets', 1) : null,
     reps: repsMode && rows == null
-        ? number('reps', 'Reps', 1, requiredValue: true)
+        ? number('reps', 'Reps', 0, requiredValue: true)
         : null,
     weight: repsMode && rows == null
         ? number('weight', 'Weight (lb)', 0, requiredValue: true)

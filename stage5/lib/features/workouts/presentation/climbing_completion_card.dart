@@ -16,6 +16,7 @@ class ClimbingCompletionCard extends ConsumerStatefulWidget {
     this.initialInput,
     this.actual,
     this.exerciseContent,
+    this.showInputErrors = false,
     super.key,
   });
   final WorkoutBlock block;
@@ -24,18 +25,35 @@ class ClimbingCompletionCard extends ConsumerStatefulWidget {
   final ExerciseActual? actual;
   final Widget? exerciseContent;
   final ValueChanged<Map<String, dynamic>> onChanged;
+  final bool showInputErrors;
 
   @override
   ConsumerState<ClimbingCompletionCard> createState() =>
-      _ClimbingCompletionCardState();
+      ClimbingCompletionCardState();
 }
 
-class _ClimbingCompletionCardState extends ConsumerState<ClimbingCompletionCard>
+class ClimbingCompletionCardState extends ConsumerState<ClimbingCompletionCard>
     with AutomaticKeepAliveClientMixin {
   late Map<String, dynamic> _input;
   bool get _isCircuit => widget.block is ClimbingCircuitBlock;
   String get _rowsKey => _isCircuit ? 'circuitRows' : 'freeRows';
   List<dynamic> get _rows => _input[_rowsKey] as List;
+  final _attemptKeys = <String, GlobalKey>{};
+
+  Future<void> revealFirstError() async {
+    for (final row in _rows.cast<Map>()) {
+      if (_isCircuit) return;
+      final value = int.tryParse((row['attempts'] as String).trim());
+      if (value != null && value >= 1) continue;
+      final fieldContext = _attemptKeys[row['rowId']]?.currentContext;
+      if (fieldContext != null) {
+        await Scrollable.ensureVisible(fieldContext,
+            alignment: .2, duration: const Duration(milliseconds: 200));
+      }
+      return;
+    }
+  }
+
   @override
   bool get wantKeepAlive => widget.recordingEnabled;
 
@@ -255,15 +273,19 @@ class _ClimbingCompletionCardState extends ConsumerState<ClimbingCompletionCard>
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
+                  key: _attemptKeys.putIfAbsent(id, GlobalKey.new),
                   width: 76,
                   child: TextFormField(
                     initialValue: row['attempts'] as String,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: 'Attempts',
+                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    autovalidateMode: widget.showInputErrors
+                        ? AutovalidateMode.always
+                        : AutovalidateMode.onUserInteraction,
                     validator: (value) {
                       final attempts = int.tryParse(value?.trim() ?? '');
                       return attempts == null || attempts < 1

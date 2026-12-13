@@ -218,8 +218,13 @@ Implemented in this slice:
   nonnegative whole-number weight in pounds. Generic reps-mode activities
   require actual reps and weight on completion; prescriptions prefill those
   fields, but explicitly cleared or unfinished inputs stay recoverable in
-  drafts and cannot be finalized. Sets remain optional and positive. Weight
+  drafts and cannot be finalized. Actual reps may explicitly be `0` for an
+  unsuccessful attempt; blank fields are never converted to zero. Sets remain
+  optional and positive. Weight
   `0` means no added weight, not the athlete's body mass.
+  Completion highlights invalid fields with red outlines and short inline
+  errors, expands the affected exercise, and scrolls to the first invalid field.
+  Invalid or incomplete numeric input continues to autosave as raw draft text.
 - Progress > Exercise progress lists generic activities from all workout
   categories, including mixed climbing workouts. Temporarily select activities
   across workouts/programs to combine all their recordings in the chosen date
@@ -229,7 +234,9 @@ Implemented in this slice:
   oldest to newest, rather than a continuously scaled date axis.
   Each chart uses numbered axes and grid lines scaled to its selected recorded
   values, preserving a real zero baseline rather than fixed rep/load limits.
-  History links
+  Explicit zero-rep attempts appear at the reps chart's zero baseline,
+  including when all selected results are zero. The weight chart shows the
+  recorded attempted load, not a successful-lift personal best. History links
   open pinned completed workouts. Missing values are not zero; AMRAP rounds
   remain contextual history. Per-set logging, volume, estimated 1RM, and
   canonical movement identities are not inferred from existing records.

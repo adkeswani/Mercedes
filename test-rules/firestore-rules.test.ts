@@ -447,8 +447,8 @@ describe('fifty exercise slots', () => {
     const value = {exerciseId: 'exercise', slotOrder: 49, mode: 'reps'};
     await assertFails(last.set({slotOrder: 49, value: {...value,
       setResults: Array(51).fill('8:50').join('|')}}));
-    for (const setResults of ['8:50|0:55', '8:50|6:-1', '8:50|6:2.5',
-      `${Array(30).fill('8:50').join('|')}|0:55`,
+    for (const setResults of ['8:50|-1:55', '8:50|6:-1', '8:50|6:2.5',
+      `${Array(30).fill('8:50').join('|')}|-1:55`,
       '8:50|6:55|', '8:50\n', '', ['8:50'], {reps: 8, weight: 50}]) {
       await assertFails(last.set({slotOrder: 49, value: {...value, setResults}}));
     }
@@ -460,7 +460,7 @@ describe('fifty exercise slots', () => {
       await assertSucceeds(ref.collection('inputs').doc(`slot-${i}`).set({
         slotOrder: i, value: {exerciseId: 'exercise', slotOrder: i,
           mode: 'reps', setResults: Array.from({length: 50}, (_, j) =>
-            `${8 + j}:${50 + j}`).join('|')},
+            `${j === 49 ? 0 : 8 + j}:${50 + j}`).join('|')},
       }));
       await assertSucceeds(ref.collection('checks').doc(`${i}`).set({index: i}));
     }
@@ -5846,7 +5846,7 @@ describe('workoutInstances', () => {
         actualsStorageFormat: 'slotResultsSubcollection', actualSlotIds: ['legacy-slot-0'],
         actuals: deleteField(), updatedAt: serverTimestamp()});
       batch.set(instance.collection('slotResults').doc('legacy-slot-0'),
-        {exerciseId: 'e1', slotOrder: 0, mode: 'reps', setResults: '8:50|6:55'});
+        {exerciseId: 'e1', slotOrder: 0, mode: 'reps', setResults: '0:50|6:55'});
       return batch.commit();
     };
     await assertFails(complete());
@@ -5893,15 +5893,16 @@ describe('workoutInstances', () => {
     };
     for (const invalid of [
       null, { reps: '8', weight: 0 }, { reps: 8, weight: '50' },
-      { reps: 0, weight: 0 }, { reps: 8, weight: -1 },
+      { reps: -1, weight: 0 }, { reps: 8, weight: -1 },
       { reps: 8, weight: 2.5 }, { reps: 8 }, { weight: 0 },
       { reps: 8, weight: 0, sets: 0 },
       { mode: 'time', durationSeconds: 30 },
-      { setResults: '8:50|0:55' }, { setResults: '8:50|6:-1' },
+      { setResults: '8:50|-1:55' }, { setResults: '8:50|6:-1' },
+      { setResults: ':50' }, { setResults: '0:' }, { setResults: '00:50' },
       { setResults: '8:50', sets: 2 },
     ]) await assertFails(complete(invalid));
     await assertSucceeds(complete(type === 'circuit'
-      ? {setResults: '8:50|6:55'} : { reps: 8, weight: 0, sets: 3 }));
+      ? {setResults: '0:50|0:0'} : { reps: 0, weight: 0, sets: 3 }));
   });
 
   it('allows athlete completion actuals keyed by stable slot ID', async () => {

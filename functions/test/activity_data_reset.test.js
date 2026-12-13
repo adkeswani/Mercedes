@@ -45,10 +45,19 @@ test("ownership mismatch prevents reset mutations", () => {
 
 test("per-set completions survive reset; corrupt final sets do not", () => {
   for (const [encoded, incompatible] of [
-    ["8:50|6:55", false], ["8:50|0:55", true], ["8:50|6:-1", true],
+    ["8:50|6:55", false], ["8:50|0:55", false], ["0:0", false],
+    ["8:50|-1:55", true], ["8:50|6:-1", true],
   ]) {
     assert.equal(incompatibleCompletion({}, version, [{
       id: "bench", data: { exerciseId: "instructions", mode: "reps", setResults: encoded },
+    }]), incompatible);
+  }
+});
+
+test("zero aggregate reps survive reset but negative and missing reps do not", () => {
+  for (const [reps, incompatible] of [[0, false], [-1, true], [null, true]]) {
+    assert.equal(incompatibleCompletion({}, version, [{
+      id: "bench", data: { exerciseId: "instructions", mode: "reps", reps, weight: 0 },
     }]), incompatible);
   }
 });
