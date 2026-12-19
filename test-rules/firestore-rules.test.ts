@@ -86,6 +86,70 @@ async function seedProgramWithEnrollment() {
   });
 }
 
+describe('Private spider profiles', () => {
+  const profile = () => ({
+    ownerId: ATHLETE, name: 'Climbing', revision: 1,
+    updatedAt: serverTimestamp(),
+    axes: [
+      { name: 'Strength', value: 2.5 },
+      { name: 'Technique', value: 0 },
+      { name: 'Endurance', value: 21 },
+    ],
+  });
+  const own = () => testEnv.authenticatedContext(ATHLETE).firestore()
+    .doc(`users/${ATHLETE}/spiderProfiles/profile`);
+
+  it('owner can create, read, update and delete decimal and zero values', async () => {
+    const doc = own();
+    await assertSucceeds(doc.set(profile()));
+    await assertSucceeds(doc.get());
+    await assertSucceeds(doc.update({
+      axes: Array.from({ length: 12 }, (_, i) => ({ name: `Axis ${i}`, value: i })),
+      revision: 2, updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(doc.delete());
+  });
+
+  it('other users and anonymous clients cannot read or mutate profiles', async () => {
+    await own().set(profile());
+    for (const context of [
+      testEnv.authenticatedContext(STRANGER), testEnv.unauthenticatedContext(),
+    ]) {
+      const doc = context.firestore().doc(`users/${ATHLETE}/spiderProfiles/profile`);
+      await assertFails(doc.get());
+      await assertFails(doc.set(profile()));
+      await assertFails(doc.delete());
+      await assertFails(context.firestore().collection(`users/${ATHLETE}/spiderProfiles`).get());
+    }
+  });
+
+  it('rejects invalid values in every axis and malformed profile fields', async () => {
+    for (const value of [-1, NaN, Infinity, 1e101, '', null]) {
+      for (const index of [0, 2, 11]) {
+        const axes = Array.from({ length: 12 }, (_, i) => ({ name: `Axis ${i}`, value: 0 }));
+        axes[index].value = value;
+        await assertFails(own().set({ ...profile(), axes }));
+      }
+    }
+    for (const patch of [
+      { name: '' }, { name: ' ' }, { ownerId: STRANGER }, { revision: 2 },
+      { axes: [] }, { axes: profile().axes.slice(0, 2) },
+      { axes: Array.from({ length: 13 }, () => ({ name: 'x', value: 0 })) },
+      { axes: [{ name: ' ', value: 0 }, ...profile().axes.slice(1)] },
+      { axes: [{ name: 'x', value: 0, extra: true }, ...profile().axes.slice(1)] },
+      { extra: true }, { updatedAt: new Date(2000, 0, 1) },
+    ]) {
+      await assertFails(own().set({ ...profile(), ...patch }));
+    }
+  });
+
+  it('rejects stale revisions and owner changes', async () => {
+    await own().set(profile());
+    await assertFails(own().update({ revision: 1, updatedAt: serverTimestamp() }));
+    await assertFails(own().update({ ownerId: STRANGER, revision: 2, updatedAt: serverTimestamp() }));
+  });
+});
+
 describe('Individual workouts', () => {
   const id = `individual-workouts-${ATHLETE}`;
   const container = () => ({

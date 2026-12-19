@@ -2103,6 +2103,47 @@ service cloud.firestore {
       match /exerciseNotes/{noteId} {
         allow read, write: if isSelf(userId);
       }
+
+      match /spiderProfiles/{profileId} {
+        function validAxis(axis) {
+          return axis is map
+            && axis.keys().hasOnly(['name', 'value'])
+            && axis.name is string
+            && axis.name.size() >= 1
+            && axis.name.size() <= 60
+            && axis.name.matches('.*\\S.*')
+            && axis.value is number
+            && axis.value >= 0
+            && axis.value <= 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0;
+        }
+        function validAxisAt(axes, index) {
+          return axes.size() <= index || validAxis(axes[index]);
+        }
+        function validProfile() {
+          let data = request.resource.data;
+          return data.keys().hasAll(['ownerId', 'name', 'axes', 'revision', 'updatedAt'])
+            && data.keys().hasOnly(['ownerId', 'name', 'axes', 'revision', 'updatedAt'])
+            && data.ownerId == userId
+            && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+            && data.name.matches('.*\\S.*')
+            && data.revision is int && data.revision >= 1
+            && data.updatedAt == request.time
+            && data.axes is list && data.axes.size() >= 3 && data.axes.size() <= 12
+            && validAxisAt(data.axes, 0) && validAxisAt(data.axes, 1)
+            && validAxisAt(data.axes, 2) && validAxisAt(data.axes, 3)
+            && validAxisAt(data.axes, 4) && validAxisAt(data.axes, 5)
+            && validAxisAt(data.axes, 6) && validAxisAt(data.axes, 7)
+            && validAxisAt(data.axes, 8) && validAxisAt(data.axes, 9)
+            && validAxisAt(data.axes, 10) && validAxisAt(data.axes, 11);
+        }
+        allow read: if isSelf(userId);
+        allow create: if isSelf(userId) && validProfile()
+                      && request.resource.data.revision == 1;
+        allow update: if isSelf(userId) && resource.data.ownerId == userId
+                      && validProfile()
+                      && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if isSelf(userId) && resource.data.ownerId == userId;
+      }
     }
 
     // Public YouTube metadata is readable by signed-in app users, but the

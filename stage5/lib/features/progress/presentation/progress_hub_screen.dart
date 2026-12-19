@@ -19,6 +19,17 @@ class ProgressHubScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Card(
             child: ListTile(
+              key: const Key('progress-category-profiles'),
+              leading: const Icon(Icons.radar),
+              title: const Text('Profiles'),
+              subtitle:
+                  const Text('Create custom spider charts with your own axes'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.go('/athlete/progress/profiles'),
+            ),
+          ),
+          Card(
+            child: ListTile(
               key: const Key('progress-category-climbing'),
               leading: const Icon(Icons.terrain_outlined),
               title: const Text('Climbing'),

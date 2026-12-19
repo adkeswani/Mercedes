@@ -5,6 +5,19 @@ the Stage 4 application behavior.
 
 Implemented in this slice:
 
+- Athlete **Progress > Profiles** supports private custom spider charts on
+  desktop and mobile. Create a named profile with 3 to 12 named axes and
+  nonnegative decimal values. Edit, Save, and Cancel are explicit; typing never
+  autosaves. Axes can be added or removed while editing, and deleting a profile
+  requires confirmation. Values replace the current profile rather than
+  creating historical snapshots. Concurrent edits cannot silently overwrite
+  a newer saved revision.
+- All axes share an automatic ceiling: 5, 10, 20, 50, 100, 200, 500, 1000,
+  continuing the 1/2/5 sequence. Zero-only profiles use 5. Charts use stable,
+  theme-aware colors, with readable numeric values below the chart. Profiles
+  are stored in `users/{uid}/spiderProfiles`; rules restrict access to the owner
+  and validate every axis. Blank, negative, nonfinite, or values above `1e100`
+  are rejected. No charting dependency is added.
 - A responsive authenticated web shell that separates athlete and trainer
   workspaces without introducing roles, claims, permissions, or identity
   changes. Every signed-in user can switch modes from the desktop top-right
