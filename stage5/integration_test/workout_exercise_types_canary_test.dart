@@ -228,16 +228,34 @@ void main() {
 
       await waits.runStep(
         'reveal completion controls',
-        () => tester.scrollUntilVisible(
-          find.text('Mark as Completed'),
-          300,
-          scrollable: find.byType(Scrollable).first,
-        ),
+        () async {
+          FocusManager.instance.primaryFocus?.unfocus();
+          tester.binding.focusedEditable = null;
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(
+            find.text('Mark as Completed'),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+        },
       );
       await waits.runStep(
         'reject blank weight and reveal its inline error',
         () async {
-          await tester.tap(find.text('Mark as Completed'));
+          final completeButton =
+              find.widgetWithText(FilledButton, 'Mark as Completed');
+          await waits.waitForCondition(
+            condition: 'completion button ready for validation',
+            isSatisfied: () =>
+                completeButton.hitTestable().evaluate().isNotEmpty &&
+                tester.widget<FilledButton>(completeButton).onPressed != null,
+            pump: () async {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pump();
+            },
+          );
+          await tester.tap(completeButton);
           await tester.pumpAndSettle();
           expect(find.byKey(WorkoutCompletionScreen.titleKey), findsOneWidget,
               reason: 'Invalid input must keep the completion screen open.');
@@ -250,7 +268,10 @@ void main() {
                 weight.evaluate().isNotEmpty &&
                 weight.hitTestable().evaluate().isNotEmpty &&
                 tester.widget<TextField>(weight).decoration!.errorText != null,
-            pump: () => tester.pump(const Duration(milliseconds: 100)),
+            pump: () async {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              await tester.pump();
+            },
             details: () => tester
                 .widgetList<Text>(find.byType(Text))
                 .map((text) => text.data)
