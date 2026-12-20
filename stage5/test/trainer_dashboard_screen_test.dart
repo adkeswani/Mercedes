@@ -3,12 +3,44 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:stage5/features/trainer_dashboard/domain/trainer_activity_event.dart';
 import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_providers.dart';
 import 'package:stage5/features/trainer_dashboard/presentation/trainer_dashboard_screen.dart';
 
 void main() {
+  for (final filter in ['all', 'completions']) {
+    testWidgets('$filter completion header opens workout', (tester) async {
+      final router = GoRouter(routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const Scaffold(body: TrainerDashboardScreen()),
+        ),
+        GoRoute(
+          path: '/athlete/workouts/:id',
+          builder: (_, state) =>
+              Scaffold(body: Text('Workout ${state.pathParameters['id']}')),
+        ),
+      ]);
+      addTearDown(router.dispose);
+      await _pumpDashboard(
+        tester,
+        router: router,
+        load: () async =>
+            TrainerDashboardPage(events: [_completion()], isBounded: false),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('trainer-dashboard-filter-$filter')));
+      await tester.pumpAndSettle();
+      final title = find.text('Heavy Pull completed');
+      await tester.ensureVisible(title);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(find.text('Workout completed-1'), findsOneWidget);
+    });
+  }
+
   testWidgets('All includes every trainer category under ordered headings',
       (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -370,18 +402,21 @@ Future<void> _pumpDashboard(
   required Future<TrainerDashboardPage> Function() load,
   QuickCommentCallback? onQuickComment,
   ReactionCallback? onReaction,
+  GoRouter? router,
 }) {
   return tester.pumpWidget(
     ProviderScope(
       overrides: [trainerDashboardProvider.overrideWith((ref) => load())],
-      child: MaterialApp(
-        home: Scaffold(
-          body: TrainerDashboardScreen(
-            onQuickComment: onQuickComment,
-            onReaction: onReaction,
-          ),
-        ),
-      ),
+      child: router != null
+          ? MaterialApp.router(routerConfig: router)
+          : MaterialApp(
+              home: Scaffold(
+                body: TrainerDashboardScreen(
+                  onQuickComment: onQuickComment,
+                  onReaction: onReaction,
+                ),
+              ),
+            ),
     ),
   );
 }

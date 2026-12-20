@@ -387,41 +387,54 @@ class _CompletionCardState extends State<_CompletionCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CircleAvatar(
-                    child: Text(
-                      event.athleteName.isEmpty
-                          ? '?'
-                          : event.athleteName.characters.first.toUpperCase(),
+              InkWell(
+                onTap: () => context
+                    .push('/athlete/workouts/${event.workoutInstanceId}'),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      child: Text(
+                        event.athleteName.isEmpty
+                            ? '?'
+                            : event.athleteName.characters.first.toUpperCase(),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          event.athleteName,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        Text('${event.workoutName} completed'),
-                        Text(_formatDateTime(event.occurredAt)),
-                      ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            event.athleteName,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text('${event.workoutName} completed'),
+                              ),
+                              const Icon(Icons.chevron_right),
+                            ],
+                          ),
+                          Text(_formatDateTime(event.occurredAt)),
+                        ],
+                      ),
                     ),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      Chip(label: Text('RPE ${event.rpe}')),
-                      Chip(label: Text('${event.durationMinutes} min')),
-                    ],
-                  ),
-                ],
+                    Flexible(
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          Chip(label: Text('RPE ${event.rpe}')),
+                          Chip(label: Text('${event.durationMinutes} min')),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
               if (event.latestComment != null) ...[
                 const SizedBox(height: 12),

@@ -202,6 +202,8 @@ class _ActivityCard extends StatelessWidget {
         title: 'You completed ${completion.workoutName}',
         detail: 'RPE ${completion.rpe} • ${completion.durationMinutes} min',
         occurredAt: completion.occurredAt,
+        onTap: () =>
+            context.push('/athlete/workouts/${completion.workoutInstanceId}'),
       );
     }
     if (event is AthleteCommentActivityEvent) {
@@ -232,12 +234,14 @@ class _SimpleActivityCard extends StatelessWidget {
     required this.title,
     required this.detail,
     required this.occurredAt,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String detail;
   final DateTime occurredAt;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -247,6 +251,8 @@ class _SimpleActivityCard extends StatelessWidget {
         title: Text(title),
         subtitle: Text('$detail\n${_formatDateTime(occurredAt)}'),
         isThreeLine: true,
+        trailing: onTap != null ? const Icon(Icons.chevron_right) : null,
+        onTap: onTap,
       ),
     );
   }

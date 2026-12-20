@@ -386,6 +386,11 @@ class _WorkoutInstanceTile extends ConsumerWidget {
             ),
             title: Text(title),
             subtitle: Text('${instance.scheduledDate} · $status'),
+            trailing:
+                instance.isCompleted ? const Icon(Icons.chevron_right) : null,
+            onTap: instance.isCompleted
+                ? () => context.push('/athlete/workouts/${instance.id}')
+                : null,
           ),
         );
       },
@@ -520,10 +525,18 @@ class _ActivityEventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (title, subtitle) = _describe(event);
+    final completion = event is CompletionActivityEvent
+        ? event as CompletionActivityEvent
+        : null;
     return Card(
       child: ListTile(
         title: Text(title),
         subtitle: Text(subtitle),
+        trailing: completion != null ? const Icon(Icons.chevron_right) : null,
+        onTap: completion != null
+            ? () => context
+                .push('/athlete/workouts/${completion.workoutInstanceId}')
+            : null,
       ),
     );
   }

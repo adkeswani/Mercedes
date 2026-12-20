@@ -18,6 +18,57 @@ import 'package:stage5/features/workouts/presentation/workout_instance_providers
 import 'package:stage5/features/workouts/presentation/workout_providers.dart';
 
 void main() {
+  for (final filter in ['all', 'completed']) {
+    for (final width in [390.0, 1200.0]) {
+      testWidgets('$filter completion opens workout at width $width',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 900);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final router = GoRouter(routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, __) => const Scaffold(
+              body: SingleChildScrollView(child: AthleteDashboardView()),
+            ),
+          ),
+          GoRoute(
+            path: '/athlete/workouts/:id',
+            builder: (_, state) =>
+                Scaffold(body: Text('Workout ${state.pathParameters['id']}')),
+          ),
+        ]);
+        addTearDown(router.dispose);
+        await _pumpDashboard(
+          tester,
+          router: router,
+          load: () async => AthleteDashboardPage(
+            events: [
+              AthleteCompletionActivityEvent(
+                id: 'completion:event-id',
+                occurredAt: DateTime.now(),
+                workoutInstanceId: 'completed-1',
+                workoutName: 'Pull session',
+                rpe: 7,
+                durationMinutes: 40,
+              ),
+            ],
+            isBounded: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key('athlete-dashboard-filter-$filter')));
+        await tester.pumpAndSettle();
+        final title = find.text('You completed Pull session');
+        await tester.ensureVisible(title);
+        await tester.tap(title);
+        await tester.pumpAndSettle();
+        expect(find.text('Workout completed-1'), findsOneWidget);
+      });
+    }
+  }
+
   for (final started in [false, true]) {
     testWidgets('${started ? 'Continue' : 'Begin'} opens the same workout',
         (tester) async {

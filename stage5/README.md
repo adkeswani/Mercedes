@@ -31,6 +31,10 @@ Implemented in this slice:
   identity. Full paths and queries survive sign-out, profile loading, and
   onboarding redirects, so a refresh or cold start returns to the workout
   rather than home.
+- Completed workout entries in athlete and trainer dashboard feeds and the
+  client workspace's Schedule, Workouts, and Activity tabs open the recorded
+  workout's read-only details. Trainer quick comments and reactions remain
+  separate controls.
 - Exercise actuals remain intact when scrolling recycles an exercise card;
   recreated cards restore recorded values rather than prescription defaults.
 - Workout and climbing timers calculate elapsed time from timestamps, retaining

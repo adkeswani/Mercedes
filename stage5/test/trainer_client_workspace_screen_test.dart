@@ -2,6 +2,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:stage5/core/enums.dart';
 import 'package:stage5/features/programs/data/program_repository.dart';
@@ -36,6 +37,7 @@ TrainerClientRelationship _relationship(String athleteId) {
 WorkoutInstance _workoutInstance({
   required String id,
   String? athleteProgramInstanceId,
+  WorkoutInstanceStatus status = WorkoutInstanceStatus.scheduled,
 }) {
   final now = DateTime(2026, 4, 1);
   return WorkoutInstance(
@@ -47,7 +49,7 @@ WorkoutInstance _workoutInstance({
     scheduledDate: '2026-04-15',
     assignedBy: 'trainer-1',
     assignedAt: now,
-    status: WorkoutInstanceStatus.scheduled,
+    status: status,
     workoutType: WorkoutType.pull,
     createdAt: now,
     updatedAt: now,
@@ -85,6 +87,7 @@ Future<void> _pumpWorkspace(
   List<WorkoutInstance> schedule = const [],
   List<AthleteProgramInstance> programs = const [],
   List<TrainerActivityEvent> activity = const [],
+  GoRouter? router,
 }) {
   return tester.pumpWidget(
     ProviderScope(
@@ -111,9 +114,11 @@ Future<void> _pumpWorkspace(
           workoutRepository,
         ),
       ],
-      child: const MaterialApp(
-        home: TrainerClientWorkspaceScreen(),
-      ),
+      child: router != null
+          ? MaterialApp.router(routerConfig: router)
+          : const MaterialApp(
+              home: TrainerClientWorkspaceScreen(),
+            ),
     ),
   );
 }
@@ -169,6 +174,77 @@ void main() {
       findsOneWidget,
     );
   });
+
+  for (final tab in ['Schedule', 'Workouts', 'Activity']) {
+    testWidgets('$tab completed workout opens details', (tester) async {
+      final router = GoRouter(routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, __) => const TrainerClientWorkspaceScreen(),
+        ),
+        GoRoute(
+          path: '/athlete/workouts/:id',
+          builder: (_, state) =>
+              Scaffold(body: Text('Workout ${state.pathParameters['id']}')),
+        ),
+      ]);
+      addTearDown(router.dispose);
+      await _pumpWorkspace(
+        tester,
+        router: router,
+        programRepository: programRepository,
+        workoutRepository: workoutRepository,
+        relationships: [_relationship('athlete-1')],
+        names: {'athlete-1': 'Ada Athlete'},
+        schedule: [
+          _workoutInstance(
+            id: 'completed-1',
+            status: WorkoutInstanceStatus.completed,
+          ),
+          _workoutInstance(id: 'scheduled-1'),
+        ],
+        activity: [
+          CompletionActivityEvent(
+            id: 'completion:event-id',
+            occurredAt: DateTime.now(),
+            athleteId: 'athlete-1',
+            athleteName: 'Ada Athlete',
+            workoutInstanceId: 'completed-1',
+            workoutName: 'Pull Session',
+            programId: 'program-1',
+            rpe: 7,
+            durationMinutes: 40,
+            reactionCounts: const {},
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
+      final tile = tab == 'Activity'
+          ? find.widgetWithText(ListTile, 'Completed Pull Session')
+          : find.byWidgetPredicate(
+              (widget) =>
+                  widget is ListTile &&
+                  widget.subtitle is Text &&
+                  ((widget.subtitle! as Text).data ?? '').contains('Completed'),
+            );
+      expect(tile, findsOneWidget);
+      if (tab != 'Activity') {
+        final scheduled = find.byWidgetPredicate(
+          (widget) =>
+              widget is ListTile &&
+              widget.subtitle is Text &&
+              ((widget.subtitle! as Text).data ?? '').contains('Scheduled'),
+        );
+        expect(tester.widget<ListTile>(scheduled).onTap, isNull);
+      }
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.text('Workout completed-1'), findsOneWidget);
+    });
+  }
 
   testWidgets(
       'defaults to the All tab and switches between Schedule, Programs, '
