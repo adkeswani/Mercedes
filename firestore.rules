@@ -891,20 +891,25 @@ service cloud.firestore {
     function hasOwnedWorkoutSlot(version, data) {
       let block = version.blocks[data.blockSortOrder];
       let climbing = block.type in ['climbingCircuit', 'freeClimbing'];
+      let builtins = {
+        'builtin-free-climbing': ['freeClimbing', 'Free Climbing'],
+        'builtin-climbing-circuit': ['climbingCircuit', 'Climbing Circuit'],
+        'builtin-climbing-route': ['climbingRoute', 'Climbing Route']
+      };
+      let builtin = builtins.get(data.exerciseId, []);
       return version.get('climbingSlotIds', []).hasAny([data.slotId]) == climbing
              && (!climbing || data.prescription.mode == 'reps')
              && (climbing || validNumericPrescription(data.prescription))
-             && ((((block.type == 'freeClimbing' && data.exerciseId == 'builtin-free-climbing')
-                   || (block.type == 'climbingCircuit' && data.exerciseId == 'builtin-climbing-circuit'))
+             && (builtin.size() > 0
+                 ? (block.type == builtin[0]
                   && data.exerciseVersion == 1 && data.sortOrder == 0
-                  && data.exerciseName == (block.type == 'freeClimbing' ? 'Free Climbing' : 'Climbing Circuit')
+                  && data.exerciseName == builtin[1]
                   && data.prescription == {
                     'mode': 'reps', 'sets': null, 'reps': null,
                     'durationSeconds': null, 'weight': null,
                     'restSeconds': null, 'notes': null
                   })
-                 || (!(data.exerciseId in ['builtin-free-climbing', 'builtin-climbing-circuit'])
-                     && isOwnedExerciseVersion(data.exerciseId, data.exerciseVersion)));
+                 : isOwnedExerciseVersion(data.exerciseId, data.exerciseVersion));
     }
 
     function canCreateTypedBlock(templateId, versionNumber, data) {

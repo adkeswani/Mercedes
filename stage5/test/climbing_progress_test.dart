@@ -553,31 +553,65 @@ void main() {
       expect(session.climbs, isEmpty);
       expect(ClimbingSummary([session]).sessionCount, 1);
     });
-    test('old and general workout types are excluded despite climbing blocks',
+    test(
+        'climbing blocks count in every workout type without counting strength',
         () {
-      for (final type in WorkoutType.values.where((type) => !type.isClimbing)) {
-        expect(
-          ClimbingSession.fromWorkout(
-            progressInstance(workoutType: type),
-            progressVersion(),
+      final climbing = progressVersion();
+      final mixed = WorkoutTemplateVersion(
+        versionNumber: 1,
+        publishedAt: DateTime(2026),
+        blocks: [
+          ...climbing.blocks,
+          StandardExerciseBlock(
+            blockId: 'strength',
+            sortOrder: climbing.blocks.length,
+            exercise: ExerciseSlot(
+              exerciseId: 'strength',
+              sortOrder: 0,
+              mode: ExerciseMode.reps,
+            ),
           ),
-          isNull,
-          reason: type.name,
-        );
-      }
-      for (final type in [
-        WorkoutType.climbingPower,
-        WorkoutType.climbingEndurance,
-        WorkoutType.climbingConditioning,
-        WorkoutType.climbingLimit,
-      ]) {
+        ],
+      );
+      final baseline =
+          ClimbingSession.fromWorkout(progressInstance(), climbing)!;
+      for (final type in WorkoutType.values) {
+        final session = ClimbingSession.fromWorkout(
+          progressInstance(workoutType: type),
+          mixed,
+        )!;
+        expect(session.workoutType, type);
+        expect(session.recordedClimbs, baseline.recordedClimbs);
+        expect(session.routes.length, baseline.routes.length);
+        expect(session.circuits.length, baseline.circuits.length);
+        expect(session.unrecordedBlocks, baseline.unrecordedBlocks);
+        expect(session.rpe, 7);
+        for (final block in climbing.blocks) {
+          expect(
+            ClimbingSession.fromWorkout(
+              progressInstance(workoutType: type),
+              WorkoutTemplateVersion(
+                versionNumber: 1,
+                publishedAt: DateTime(2026),
+                blocks: [block.copyWithSortOrder(0)],
+              ),
+            )!
+                .recordedClimbs,
+            greaterThan(0),
+            reason: '${type.name}: ${block.type.name}',
+          );
+        }
         expect(
           ClimbingSession.fromWorkout(
-            progressInstance(workoutType: type),
-            progressVersion(),
-          )!
-              .workoutType,
-          type,
+                progressInstance(workoutType: type),
+                WorkoutTemplateVersion(
+                  versionNumber: 1,
+                  publishedAt: DateTime(2026),
+                  blocks: [mixed.blocks.last.copyWithSortOrder(0)],
+                ),
+              ) !=
+              null,
+          type.isClimbing,
         );
       }
     });

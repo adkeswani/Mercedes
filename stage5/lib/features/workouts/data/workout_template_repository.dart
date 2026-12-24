@@ -178,6 +178,7 @@ class WorkoutTemplateRepository {
     for (final slot in blocks
         .where((b) =>
             !(b is FreeClimbingBlock && !b.hasExercise) &&
+            !(b is ClimbingRouteBlock && !b.hasExercise) &&
             !(b is ClimbingCircuitBlock && !b.hasExercise))
         .expand((b) => b.slots)) {
       slot.validate();

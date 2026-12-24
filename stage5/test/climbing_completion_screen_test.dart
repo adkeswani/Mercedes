@@ -165,6 +165,51 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+      'unlinked route records without fetching instructions and shows its note',
+      (tester) async {
+    final route = ClimbingRouteBlock(
+      blockId: 'route',
+      sortOrder: 0,
+      slotId: 'route-slot',
+      grade: 'V3',
+      gradingSystem: ClimbingGradingSystem.vScale,
+      targetAttempts: 3,
+      notes: 'Quiet feet',
+    );
+    await container.read(workoutTemplateRepositoryProvider).publishVersion(
+      templateId: 'workout',
+      userId: 'trainer',
+      blocks: [route],
+    );
+    await firestore.doc('workoutInstances/instance').update({
+      'workoutTemplateVersion': 2,
+    });
+    await pumpScreen(tester);
+    expect(find.textContaining('Grade V3'), findsOneWidget);
+    expect(find.textContaining('Target 3 attempts'), findsOneWidget);
+    expect(find.text('Quiet feet'), findsOneWidget);
+    expect(find.byTooltip('View full exercise details'), findsNothing);
+    expect(
+        container.exists(exerciseVersionByIdProvider(
+          const ExerciseVersionKey(climbingRouteExerciseId, 1),
+        )),
+        isFalse);
+    final attempts = find.widgetWithText(TextField, 'Attempts');
+    await tester.enterText(attempts, '2');
+    await tester.tap(find.text('Sent the route'));
+    await tester.pumpAndSettle();
+    await complete(tester);
+    final saved = (await container
+        .read(workoutInstanceRepositoryProvider)
+        .getById('instance'))!;
+    expect(saved.isCompleted, isTrue);
+    expect(
+        saved.actualsBySlot['route-slot']!.exerciseId, climbingRouteExerciseId);
+    expect(saved.actualsBySlot['route-slot']!.attempts, 2);
+    expect(saved.actualsBySlot['route-slot']!.sent, isTrue);
+  });
+
   test('large circuit server draft round trips its last rest result', () async {
     final block = ClimbingCircuitBlock(
       blockId: 'circuit',

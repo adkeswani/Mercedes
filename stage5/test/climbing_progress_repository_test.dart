@@ -14,6 +14,7 @@ import 'package:stage5/features/programs/domain/program.dart';
 import 'package:stage5/features/workouts/data/workout_instance_repository.dart';
 import 'package:stage5/features/workouts/data/workout_template_repository.dart';
 import 'package:stage5/features/workouts/domain/climbing.dart';
+import 'package:stage5/features/workouts/domain/workout_block.dart';
 import 'package:stage5/features/workouts/domain/workout_template.dart';
 import 'support/climbing_progress_fixtures.dart';
 
@@ -67,12 +68,30 @@ class _Templates extends WorkoutTemplateRepository {
   _Templates(FakeFirebaseFirestore db) : super(firestore: db);
   final calls = <int>[];
   bool missing = false;
+  bool includeClimbing = true;
   @override
   Future<WorkoutTemplateVersion?> getVersion(
     String templateId,
     int versionNumber,
   ) async {
     calls.add(versionNumber);
+    if (!includeClimbing) {
+      return WorkoutTemplateVersion(
+        versionNumber: versionNumber,
+        publishedAt: DateTime(2026),
+        blocks: [
+          StandardExerciseBlock(
+            blockId: 'strength',
+            sortOrder: 0,
+            exercise: ExerciseSlot(
+              exerciseId: 'strength',
+              sortOrder: 0,
+              mode: ExerciseMode.reps,
+            ),
+          ),
+        ],
+      );
+    }
     return missing
         ? null
         : progressVersion(
@@ -135,7 +154,31 @@ void main() {
     });
   }
 
-  test('excludes legacy types before reading their pinned templates', () async {
+  test('ordinary-only general workouts do not become climbing sessions',
+      () async {
+    final db = FakeFirebaseFirestore();
+    await seedProgressCompletion(
+      db,
+      'strength-only',
+      DateTime(2026, 1, 21),
+      workoutType: WorkoutType.fullBody,
+    );
+    final report = await ClimbingProgressRepository(
+      instances: WorkoutInstanceRepository(firestore: db),
+      templates: _Templates(db)..includeClimbing = false,
+      programs: ProgramRepository(firestore: db),
+    ).load(
+      athleteId: 'athlete',
+      range: ProgressRange(
+        start: DateTime(2026, 1, 20),
+        end: DateTime(2026, 1, 26),
+      ),
+    );
+    expect(report.current.sessions, isEmpty);
+    expect(report.workoutGroups, isEmpty);
+  });
+
+  test('loads climbing blocks from general and legacy workout types', () async {
     final db = FakeFirebaseFirestore();
     final templates = _Templates(db);
     await seedProgressCompletion(db, 'climbing', DateTime(2026, 11, 6));
@@ -161,8 +204,14 @@ void main() {
       athleteId: 'athlete',
       range: ProgressPreset.month.range(DateTime(2026, 11, 7)),
     );
-    expect(report.current.sessions.map((s) => s.instanceId), ['climbing']);
-    expect(templates.calls, [1]);
+    expect(report.current.sessions.map((s) => s.instanceId).toSet(),
+        {'climbing', 'old-limit', 'full-body'});
+    expect(templates.calls.toSet(), {1, 98, 99});
+    expect(report.workoutGroups.map((g) => g.title).toSet(), {
+      WorkoutType.climbingLimit.label,
+      WorkoutType.limit.label,
+      WorkoutType.fullBody.label
+    });
   });
 
   test('type groups retain cached program context and ad-hoc independence',

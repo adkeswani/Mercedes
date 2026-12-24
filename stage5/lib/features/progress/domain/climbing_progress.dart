@@ -196,7 +196,7 @@ class ClimbingSession {
     String? programName,
     bool isIndividualWorkouts = false,
   }) {
-    if (!instance.isCompleted || !instance.workoutType.isClimbing) return null;
+    if (!instance.isCompleted) return null;
     if (instance.workoutTemplateVersion != version.versionNumber) {
       throw StateError(
         'Progress requires the workout instance\'s pinned version',
@@ -210,6 +210,7 @@ class ClimbingSession {
               block is FreeClimbingBlock,
         )
         .toList();
+    if (blocks.isEmpty && !instance.workoutType.isClimbing) return null;
     if (instance.completedAt == null) {
       throw StateError(
         'Completed workout ${instance.id} has no completion time',

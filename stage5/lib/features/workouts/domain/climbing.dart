@@ -4,6 +4,7 @@ const maxClimbingRows = 9;
 const maxClimbingCircuitRows = 30;
 const freeClimbingExerciseId = 'builtin-free-climbing';
 const climbingCircuitExerciseId = 'builtin-climbing-circuit';
+const climbingRouteExerciseId = 'builtin-climbing-route';
 
 void validateClimbingTimerSeconds(int? seconds) {
   if (seconds != null && seconds < 1) {

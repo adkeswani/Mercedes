@@ -147,12 +147,12 @@ void main() {
       return;
     }
 
-    expect(summary('sessions', '2'), findsOneWidget);
+    expect(summary('sessions', '4'), findsOneWidget);
     await reveal(find.byKey(const Key('progress-grade-pie')), 'grade pie');
     final pie = tester
         .widget<CustomPaint>(find.byKey(const Key('progress-grade-pie')))
         .painter! as ProgressPiePainter<String>;
-    expect(pie.counts, {'V2': 6, 'V4': 2, 'V8': 8});
+    expect(pie.counts, {'V2': 12, 'V4': 4, 'V8': 16});
     await waits.captureAfterAssertions(
       'grade pie screenshot',
       () async => binding.takeScreenshot('athlete-climbing-grade-pie'),
@@ -161,7 +161,7 @@ void main() {
         find.byKey(const Key('progress-rpe-lines')), 'climbing RPE chart');
     final climbingRpe =
         tester.widget<RpeProgressChart>(find.byType(RpeProgressChart));
-    expect(climbingRpe.report.observations, hasLength(2));
+    expect(climbingRpe.report.observations, hasLength(4));
     expect(climbingRpe.report.observations.map((item) => item.recordedRpe),
         everyElement(7));
     await waits.captureAfterAssertions(
@@ -170,10 +170,16 @@ void main() {
     );
     await reveal(
       find.byKey(const Key('progress-workout-types')),
-      'climbing-specific workout type percentages',
+      'climbing and general workout type percentages',
     );
-    expect(find.text('Climbing - Power: 50.0% (1)'), findsOneWidget);
-    expect(find.text('Climbing - Endurance: 50.0% (1)'), findsOneWidget);
+    for (final type in [
+      'Climbing - Power',
+      'Climbing - Endurance',
+      'Full Body',
+      'Limit'
+    ]) {
+      expect(find.text('$type: 25.0% (1)'), findsOneWidget);
+    }
     final container = ProviderScope.containerOf(
       tester.element(find.byKey(const Key('progress-summary-sessions'))),
     );
@@ -193,7 +199,7 @@ void main() {
     );
     expect(paginated.length, 105);
     expect(paginated.map((instance) => instance.id).toSet().length, 105);
-    expect(summary('climbs', '18'), findsOneWidget);
+    expect(summary('climbs', '36'), findsOneWidget);
     expect(find.text('1 in preceding 30 days'), findsOneWidget);
     await tap(
       find.text('Choose workouts'),
@@ -204,8 +210,8 @@ void main() {
       find.byKey(const Key('progress-include-browser-progress-10')),
       'exclude a contributing workout',
     );
-    expect(summary('sessions', '1'), findsOneWidget);
-    expect(summary('climbs', '9'), findsOneWidget);
+    expect(summary('sessions', '3'), findsOneWidget);
+    expect(summary('climbs', '27'), findsOneWidget);
     final enduranceCheck = find.byKey(
       const Key('progress-group-check-type:climbingEndurance'),
     );
@@ -227,7 +233,7 @@ void main() {
     );
     await tap(enduranceCheck, 'include selected-range endurance workout');
     expect(tester.widget<Checkbox>(enduranceCheck).value, isTrue);
-    expect(summary('sessions', '2'), findsOneWidget);
+    expect(summary('sessions', '4'), findsOneWidget);
     await tap(
       find.byKey(const Key('progress-exclude-all')),
       'exclude all contributions',
@@ -239,10 +245,10 @@ void main() {
       find.byKey(const Key('progress-include-all')),
       'restore all contributions',
     );
-    expect(summary('sessions', '2'), findsOneWidget);
+    expect(summary('sessions', '4'), findsOneWidget);
     await tap(find.text('Choose workouts'), 'collapse workout selector');
-    await preset('week', 1);
-    expect(summary('climbs', '9'), findsOneWidget);
+    await preset('week', 3);
+    expect(summary('climbs', '27'), findsOneWidget);
     await tap(
         find.text('Choose workouts'), 'inspect refreshed weekly workouts');
     expect(find.byKey(const Key('progress-group-type:climbingEndurance')),
@@ -250,7 +256,7 @@ void main() {
     expect(find.byKey(const Key('progress-include-browser-progress-10')),
         findsNothing);
     await tap(find.text('Choose workouts'), 'collapse weekly workouts');
-    await preset('fortnight', 2);
+    await preset('fortnight', 4);
     await tap(
         find.text('Choose workouts'), 'inspect refreshed fortnight workouts');
     expect(find.byKey(const Key('progress-group-type:climbingEndurance')),
@@ -258,8 +264,8 @@ void main() {
     expect(find.byKey(const Key('progress-include-browser-progress-35')),
         findsNothing);
     await tap(find.text('Choose workouts'), 'collapse fortnight workouts');
-    await preset('year', 4);
-    expect(summary('climbs', '36'), findsOneWidget);
+    await preset('year', 6);
+    expect(summary('climbs', '54'), findsOneWidget);
     await tap(find.text('Choose workouts'), 'open workout-type selector');
     await tap(find.text('Climbing - Endurance'),
         'expand current yearly endurance workouts');
@@ -272,7 +278,7 @@ void main() {
       ),
       'exclude all power workouts',
     );
-    expect(summary('sessions', '3'), findsOneWidget);
+    expect(summary('sessions', '5'), findsOneWidget);
     await tap(
       find.byKey(
         const Key(
@@ -281,12 +287,22 @@ void main() {
       ),
       'exclude endurance across all programs and independent workouts',
     );
+    expect(summary('sessions', '2'), findsOneWidget);
+    await tap(
+      find.byKey(const Key('progress-group-check-type:fullBody')),
+      'exclude mixed full-body climbing workouts',
+    );
+    expect(summary('sessions', '1'), findsOneWidget);
+    await tap(
+      find.byKey(const Key('progress-group-check-type:limit')),
+      'exclude legacy limit climbing workouts',
+    );
     expect(summary('sessions', '0'), findsOneWidget);
     await tap(
       find.byKey(const Key('progress-include-all')),
       'restore all workout types',
     );
-    expect(summary('sessions', '4'), findsOneWidget);
+    expect(summary('sessions', '6'), findsOneWidget);
     await tap(find.text('Choose workouts'), 'collapse workout-type selector');
 
     final today = DateTime.now();
@@ -295,8 +311,8 @@ void main() {
     String input(DateTime day) => '${day.month}/${day.day}/${day.year}';
     await customDates(input(from), input(to));
     await wait(
-      'inclusive custom dates have two sessions',
-      () => summary('sessions', '2').evaluate().isNotEmpty,
+      'inclusive custom dates include general and climbing workouts',
+      () => summary('sessions', '4').evaluate().isNotEmpty,
     );
     expect(find.text('Custom range selected'), findsOneWidget);
     await customDates('1/1/2000', '1/2/2000');
@@ -308,18 +324,18 @@ void main() {
       find.text('No completed climbing workouts in this range.'),
       findsOneWidget,
     );
-    await preset('month', 2);
+    await preset('month', 4);
     await tap(find.byTooltip('Refresh progress'), 'refresh progress');
     await wait(
       'refreshed sessions',
-      () => summary('sessions', '2').evaluate().isNotEmpty,
+      () => summary('sessions', '4').evaluate().isNotEmpty,
     );
 
     await reveal(
       find.byKey(const Key('progress-grade-vScale-V8')),
       'recorded V8 counts',
     );
-    expect(find.text('V8 · 8'), findsOneWidget);
+    expect(find.text('V8 · 16'), findsOneWidget);
     final gradePainter = tester
         .widget<CustomPaint>(
           find.byKey(const Key('progress-grade-volume-lines')),
@@ -328,8 +344,8 @@ void main() {
     expect(
       gradePainter.series.last.values
           .where((value) => value != null && value > 0)
-          .toList(),
-      [4, 4],
+          .fold<int>(0, (total, value) => total + value!),
+      16,
     );
     final gradeSize = tester.getSize(
       find.byKey(const Key('progress-grade-volume-lines')),
@@ -381,7 +397,7 @@ void main() {
             chart.series.single.values
                 .whereType<int>()
                 .fold<int>(0, (sum, value) => sum + value),
-            18,
+            36,
           );
         }
       }
@@ -404,12 +420,12 @@ void main() {
     expect(find.text('V4 - preceding period: V4'), findsOneWidget);
     await reveal(
         find.byKey(const Key('progress-summary-climbs')), 'sent-only volume');
-    expect(summary('climbs', '10'), findsOneWidget);
+    expect(summary('climbs', '20'), findsOneWidget);
     await tap(
         find.byKey(const Key('progress-sent-only')), 'restore all climbs');
     await reveal(
         find.byKey(const Key('progress-summary-climbs')), 'all-climb volume');
-    expect(summary('climbs', '18'), findsOneWidget);
+    expect(summary('climbs', '36'), findsOneWidget);
     expect(find.textContaining('V9 - preceding period'), findsNothing);
     await tap(find.byKey(const Key('progress-system-yds')), 'select YDS');
     await reveal(
@@ -450,7 +466,7 @@ void main() {
         of: find.byKey(const Key('progress-source-sheet')),
         matching: find.textContaining('V4 - Sent - 2 recorded attempts'),
       ),
-      findsOneWidget,
+      findsWidgets,
     );
     final source = find.descendant(
       of: find.byKey(const Key('progress-source-sheet')),
@@ -479,13 +495,13 @@ void main() {
     mountedAppRouter(tester).go('/athlete/progress/climbing');
     await wait(
       'return to progress',
-      () => summary('sessions', '2').evaluate().isNotEmpty,
+      () => summary('sessions', '4').evaluate().isNotEmpty,
     );
     await reveal(
       find.textContaining('Climbing Circuit'),
       'circuit trend',
     );
-    expect(find.textContaining('1/2 rows'), findsNWidgets(3));
+    expect(find.textContaining('1/2 rows'), findsNWidgets(5));
     expect(
       find.textContaining('V2 x 3, max 2 attempts per climb'),
       findsOneWidget,
@@ -499,7 +515,7 @@ void main() {
       );
       await wait(
         'monthly screenshot loaded',
-        () => summary('sessions', '2').evaluate().isNotEmpty,
+        () => summary('sessions', '4').evaluate().isNotEmpty,
       );
       tester
           .state<ScrollableState>(
@@ -523,7 +539,7 @@ void main() {
         find.byKey(const Key('progress-include-browser-progress-10')),
         'screenshot selected contributions',
       );
-      expect(summary('sessions', '1'), findsOneWidget);
+      expect(summary('sessions', '3'), findsOneWidget);
       await reveal(
         find.text('Climbing - Endurance'),
         'group selector screenshot',

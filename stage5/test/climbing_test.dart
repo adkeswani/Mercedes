@@ -63,6 +63,54 @@ FreeClimbingBlock _free({String? videoUrl}) => FreeClimbingBlock(
     );
 
 void main() {
+  test('unlinked routes require a canonical stable result slot', () {
+    final block = ClimbingRouteBlock(
+      blockId: 'route',
+      sortOrder: 0,
+      slotId: 'result',
+      grade: 'V3',
+      gradingSystem: ClimbingGradingSystem.vScale,
+      notes: 'Quiet feet',
+      targetAttempts: 3,
+    );
+    expect(block.validate, returnsNormally);
+    expect(block.hasExercise, isFalse);
+    expect(block.route.exerciseId, climbingRouteExerciseId);
+    expect(block.copyWithSortOrder(2).route.slotId, 'result');
+    expect(
+        () => ClimbingRouteBlock(
+              blockId: 'missing',
+              sortOrder: 0,
+              grade: 'V3',
+            ),
+        throwsArgumentError);
+    expect(
+        () => ClimbingRouteBlock(
+              blockId: 'mismatch',
+              sortOrder: 0,
+              grade: 'V3',
+              slotId: 'different',
+              route: _slot('result'),
+            ),
+        throwsArgumentError);
+    for (final invalid in [
+      block.route.copyWith(exerciseVersion: 2),
+      block.route.copyWith(exerciseName: 'Wrong name'),
+      block.route.copyWith(reps: 3),
+      block.route.copyWith(mode: ExerciseMode.time),
+    ]) {
+      expect(
+          ClimbingRouteBlock(
+            blockId: 'route',
+            sortOrder: 0,
+            route: invalid,
+            grade: 'V3',
+            gradingSystem: ClimbingGradingSystem.vScale,
+          ).validate,
+          throwsArgumentError);
+    }
+  });
+
   test('standalone rest rows serialize without grades or fabricated climbs',
       () {
     const rest = ClimbingCircuitRow.rest(
@@ -679,6 +727,88 @@ void main() {
               .get())
           .data()!;
       expect((stored['circuitRows'] as List).last, '01Note 29');
+    });
+
+    test('unlinked routes publish, copy, complete and retain pinned history',
+        () async {
+      final route = ClimbingRouteBlock(
+        blockId: 'route',
+        sortOrder: 0,
+        slotId: 'route-slot',
+        grade: 'V4',
+        gradingSystem: ClimbingGradingSystem.vScale,
+        targetAttempts: 3,
+        notes: 'Quiet feet',
+      );
+      await templates.publishVersion(
+        templateId: 'workout',
+        userId: 'trainer',
+        blocks: [route],
+      );
+      final loaded = (await templates.getVersion('workout', 2))!.blocks.single
+          as ClimbingRouteBlock;
+      expect(loaded.hasExercise, isFalse);
+      expect(loaded.notes, 'Quiet feet');
+      expect(loaded.targetAttempts, 3);
+      final copy = await templates.duplicateTemplate(
+        sourceTemplateId: 'workout',
+        userId: 'trainer',
+      );
+      final draft = WorkoutDraftNotifier();
+      addTearDown(draft.dispose);
+      draft.load(await templates.getLatestBlocks('workout'));
+      await templates.publishVersion(
+        templateId: copy,
+        userId: 'trainer',
+        blocks: draft.state,
+      );
+      final copied = (await templates.getVersion(copy, 1))!.blocks.single
+          as ClimbingRouteBlock;
+      expect(copied.hasExercise, isFalse);
+      expect(copied.route.slotId, 'route-slot');
+      expect(copied.notes, 'Quiet feet');
+      await firestore.doc('workoutInstances/instance').update({
+        'workoutTemplateVersion': 2,
+      });
+      await instances.completeWorkout(
+        instanceId: 'instance',
+        athleteId: 'athlete',
+        rpe: 6,
+        durationMinutes: 20,
+        actuals: [
+          ExerciseActual(
+            slotId: 'route-slot',
+            exerciseId: climbingRouteExerciseId,
+            mode: ExerciseMode.reps,
+            attempts: 2,
+            sent: true,
+          )
+        ],
+      );
+      final completed = (await instances.getById('instance'))!;
+      expect(completed.actualsBySlot['route-slot']!.attempts, 2);
+      await templates.publishVersion(
+        templateId: 'workout',
+        userId: 'trainer',
+        blocks: [
+          ClimbingRouteBlock(
+            blockId: 'route',
+            sortOrder: 0,
+            slotId: 'route-slot',
+            grade: 'V5',
+            gradingSystem: ClimbingGradingSystem.vScale,
+          )
+        ],
+      );
+      final pinned = (await templates.getVersion(
+        'workout',
+        completed.workoutTemplateVersion,
+      ))!
+          .blocks
+          .single as ClimbingRouteBlock;
+      expect(pinned.grade, 'V4');
+      expect(pinned.notes, 'Quiet feet');
+      expect(pinned.targetAttempts, 3);
     });
 
     test('linked free instruction ownership is checked before publishing',

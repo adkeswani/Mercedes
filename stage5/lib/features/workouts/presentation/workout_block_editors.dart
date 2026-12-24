@@ -826,6 +826,7 @@ class _ClimbingEditorSheetState extends ConsumerState<_ClimbingEditorSheet> {
     _slotId = existing?.slots.single.slotId ??
         ref.read(workoutTemplateRepositoryProvider).generateExerciseSlotId();
     _route = (existing is FreeClimbingBlock && !existing.hasExercise) ||
+            (existing is ClimbingRouteBlock && !existing.hasExercise) ||
             (existing is ClimbingCircuitBlock && !existing.hasExercise)
         ? null
         : existing?.slots.single;
@@ -872,10 +873,6 @@ class _ClimbingEditorSheetState extends ConsumerState<_ClimbingEditorSheet> {
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
-    if (!_isFree && !_isCircuit && _route == null) {
-      setState(() => _error = 'Attach instructions for this climbing route');
-      return;
-    }
     if (!_isFree && !_isCircuit && !_gradeChosen) {
       setState(() => _error = 'Choose a grade before saving this route');
       return;
@@ -911,7 +908,8 @@ class _ClimbingEditorSheetState extends ConsumerState<_ClimbingEditorSheet> {
               : ClimbingRouteBlock(
                   blockId: widget.blockId,
                   sortOrder: widget.existing?.sortOrder ?? 0,
-                  route: _route!,
+                  route: _route,
+                  slotId: _slotId,
                   grade: _grade,
                   gradingSystem: _system,
                   targetAttempts: _targetAttemptsController.text.trim().isEmpty
@@ -959,13 +957,11 @@ class _ClimbingEditorSheetState extends ConsumerState<_ClimbingEditorSheet> {
               trailing: TextButton(
                 onPressed: _pickRoute,
                 child: Text(route == null
-                    ? (_isCircuit || _isFree
-                        ? 'Attach instructions (optional)'
-                        : 'Attach instructions')
+                    ? 'Attach instructions (optional)'
                     : 'Change instructions'),
               ),
             ),
-            if ((_isCircuit || _isFree) && route != null)
+            if (route != null)
               TextButton(
                 onPressed: () => setState(() => _route = null),
                 child: const Text('Remove instructions'),

@@ -179,10 +179,15 @@ Implemented in this slice:
   larger prescriptions show an actionable error rather than truncating rows.
 - The **Instruction Library** holds reusable guidance and videos. Workout
   exercises/activities carry prescriptions and can attach those instructions;
-  climbing circuits and free climbing expose **Attach instructions (optional)**.
+  climbing routes, circuits, and free climbing expose
+  **Attach instructions (optional)**.
   Attached instruction versions supply their existing guidance and videos;
   climbing editors do not author separate videos. Existing block-level videos
   are preserved when editing/copying and still displayed in pinned history.
+  Removing a route's attachment preserves its result identity, grade, target
+  attempts, and trainer note. Trainer notes and prescriptions do not depend on
+  attached instructions. New standalone route creation remains hidden; existing
+  routes can still be edited and copied.
 - Climbing circuits prescribe up to 30 stable-ID climbing or rest rows, with an
   optional Instruction Library link, max attempts **per climb**, and notes. Create
   a grades-only circuit without choosing an exercise, or add/remove its link
@@ -853,13 +858,14 @@ existing external links. It offers **Climbing**, **Exercise progress**, and
 **RPE Progress** (`/athlete/progress/rpe`). Nested routes keep Progress selected
 in both the rail and drawer. As with other progress pages, trainers using their
 athlete workspace see their own workouts, not a client's private data.
-Climbing progress includes only completed workouts with
-the explicit types **Climbing - Power**, **Climbing - Endurance**,
-**Climbing - Conditioning**, or **Climbing - Limit**. Contents do not determine
-eligibility: general/legacy types are excluded even with climbing blocks,
-and explicit climbing types count as sessions even without recorded climbs.
-Older workouts are not migrated or deleted; they remain in workout history
-but no longer contribute to this page. The page reports sessions, recorded
+Climbing progress includes completed workouts of any type whose pinned version
+contains a climbing route, circuit, or free-climbing block. Only those blocks
+contribute climb results; ordinary exercises in mixed workouts do not.
+The explicit types **Climbing - Power**, **Climbing - Endurance**,
+**Climbing - Conditioning**, and **Climbing - Limit** also continue to count as
+sessions even without climbing blocks or recorded climbs. Existing completed
+general/legacy workouts with climbing blocks are included without migrating or
+rewriting their history. The page reports sessions, recorded
 climb volume and canonical grade distribution, highest recorded
 individual-climb grades, recorded attempts, and circuit whole-row
 completion trends against pinned workout versions. The view supports Last 7,
@@ -909,8 +915,9 @@ the selected date range. All are initially included, regardless of
 program or independent assignment; excluding a workout recalculates current-range
 charts, summaries, and source lists locally without mutating it or refetching.
 Include/exclude-all actions and an explicit no-selection state are provided.
-Workouts are organized into collapsible workout-type groups: Climbing - Power,
-Endurance, Conditioning, and Limit. Each tri-state group checkbox controls all
+Workouts are organized into collapsible groups by their recorded workout type,
+including general/legacy types when they contain climbing blocks.
+Each tri-state group checkbox controls all
 workouts of that type across programs and independent assignments, in the
 selected date range. Individual checkboxes remain available.
 Each dated workout shows its program name or **Independent workout** and its
@@ -927,7 +934,7 @@ library titles for recognition; all metric inputs use pinned versions/results.
 
 **Completed workouts by type** replaces the bottom Source workouts list with
 a pie chart and a percentage/count legend. Each selected completed workout
-with an explicit climbing type contributes once, using its recorded instance
+eligible for climbing progress contributes once, using its recorded instance
 workout type. Only the current date range contributes; preceding-period
 workouts do not. Workout selection updates the distribution locally, while
 grading-system, chart-interval, and sent-only controls do not change it.

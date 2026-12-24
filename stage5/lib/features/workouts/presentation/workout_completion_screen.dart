@@ -967,6 +967,11 @@ class _WorkoutCompletionScreenState
                 },
               ),
             ),
+          if (block is ClimbingRouteBlock && block.notes?.isNotEmpty == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(block.notes!),
+            ),
           if (index + 1 < total)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
@@ -1516,11 +1521,16 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
     _firstInvalidField = null;
     final theme = Theme.of(context);
     final slot = widget.slot;
-    final exerciseVersion = ref.watch(
-      exerciseVersionByIdProvider(
-        ExerciseVersionKey(slot.exerciseId, slot.exerciseVersion),
-      ),
-    );
+    final block = widget.block;
+    final hasInstructions =
+        !(block is ClimbingRouteBlock && !block.hasExercise);
+    final exerciseVersion = hasInstructions
+        ? ref.watch(
+            exerciseVersionByIdProvider(
+              ExerciseVersionKey(slot.exerciseId, slot.exerciseVersion),
+            ),
+          )
+        : null;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -1539,14 +1549,15 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
                       style: theme.textTheme.titleSmall,
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.open_in_new, size: 18),
-                    tooltip: 'View full exercise details',
-                    onPressed: () => context.push(
-                      '/exercises/${slot.exerciseId}'
-                      '?version=${slot.exerciseVersion}',
+                  if (hasInstructions)
+                    IconButton(
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      tooltip: 'View full exercise details',
+                      onPressed: () => context.push(
+                        '/exercises/${slot.exerciseId}'
+                        '?version=${slot.exerciseVersion}',
+                      ),
                     ),
-                  ),
                   Icon(
                     _expanded ? Icons.expand_less : Icons.expand_more,
                     color: theme.colorScheme.outline,
@@ -1563,23 +1574,24 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
             ],
             if (_expanded) ...[
               const SizedBox(height: 8),
-              exerciseVersion.when(
-                data: (version) => _ExerciseContent(version: version),
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+              if (exerciseVersion != null)
+                exerciseVersion.when(
+                  data: (version) => _ExerciseContent(version: version),
+                  loading: () => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     ),
                   ),
+                  error: (error, stackTrace) => Text(userFacingError(error,
+                      stackTrace: stackTrace,
+                      fallback:
+                          'Exercise details could not be loaded. Please try again.')),
                 ),
-                error: (error, stackTrace) => Text(userFacingError(error,
-                    stackTrace: stackTrace,
-                    fallback:
-                        'Exercise details could not be loaded. Please try again.')),
-              ),
               if (widget.recordingEnabled) ...[
                 const SizedBox(height: 12),
                 const Divider(),
@@ -1606,7 +1618,7 @@ class _ExerciseEntryCardState extends ConsumerState<_ExerciseEntryCard>
                 const SizedBox(height: 12),
                 Text(widget.initialActual!.recordedSetSummary),
               ],
-              if (widget.isAthlete) ...[
+              if (widget.isAthlete && hasInstructions) ...[
                 const SizedBox(height: 8),
                 ExerciseNoteWidget(
                   exerciseTemplateId: slot.exerciseId,

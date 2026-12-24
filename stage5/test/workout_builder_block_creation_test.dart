@@ -185,7 +185,9 @@ void main() {
     expect(find.textContaining('AMRAP · 600s time cap'), findsOneWidget);
   });
 
-  testWidgets('legacy climbing route remains editable', (tester) async {
+  testWidgets(
+      'route instructions can be removed and reattached without losing prescription',
+      (tester) async {
     final repo = _VersionedWorkoutRepository();
     repo.versions['legacy'] = WorkoutTemplateVersion(
       versionNumber: 1,
@@ -202,6 +204,8 @@ void main() {
               mode: ExerciseMode.reps),
           grade: 'V2',
           gradingSystem: ClimbingGradingSystem.vScale,
+          targetAttempts: 3,
+          notes: 'Quiet feet',
         ),
       ],
     );
@@ -218,13 +222,41 @@ void main() {
     await tester.tap(find.text('V4').last);
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Color'), findsNothing);
+    await tester.ensureVisible(find.text('Remove instructions'));
+    await tester.tap(find.text('Remove instructions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Attach instructions (optional)'), findsOneWidget);
 
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Overhang Route'), findsOneWidget);
+    expect(find.text('Climbing Route'), findsOneWidget);
     expect(find.textContaining('Climbing Route · V4'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+        tester.element(find.byType(WorkoutBuilderScreen)));
+    var route =
+        container.read(workoutDraftProvider).single as ClimbingRouteBlock;
+    expect(route.hasExercise, isFalse);
+    expect(route.route.slotId, 'route-slot');
+    expect(route.targetAttempts, 3);
+    expect(route.notes, 'Quiet feet');
+    await tester.tap(find.byTooltip('Edit prescription'));
+    await tester.pumpAndSettle();
+    expect(find.text('No instructions attached'), findsOneWidget);
+    await tester.tap(find.text('Attach instructions (optional)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Overhang Route'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    route = container.read(workoutDraftProvider).single as ClimbingRouteBlock;
+    expect(route.hasExercise, isTrue);
+    expect(route.route.slotId, 'route-slot');
+    expect(route.grade, 'V4');
+    expect(route.notes, 'Quiet feet');
+    expect(route.targetAttempts, 3);
   });
 
   testWidgets(

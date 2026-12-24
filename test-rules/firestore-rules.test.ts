@@ -1556,6 +1556,68 @@ describe('climbing circuit and free climbing', () => {
     }, slot()));
   });
 
+  it('publishes and seals a route without attached instructions', async () => {
+    await seedAuthoring();
+    const b = {
+      ...block('climbingRoute'), grade: 'V3', color: '', gradingSystem: 'vScale',
+      targetAttempts: 3,
+    };
+    const s = {
+      ...slot(), exerciseId: 'builtin-climbing-route', exerciseName: 'Climbing Route',
+    };
+    await assertFails(publish(b, s, STRANGER));
+    for (const invalid of [
+      { ...s, exerciseName: 'Wrong name' },
+      { ...s, exerciseVersion: 2 },
+      { ...s, sortOrder: 1 },
+      { ...s, prescription: { ...s.prescription, mode: 'time' } },
+      { ...s, prescription: { ...s.prescription, reps: 3 } },
+    ]) await assertFails(publish(b, invalid));
+    for (const type of ['standardExercise', 'freeClimbing', 'climbingCircuit']) {
+      await assertFails(publish(block(type), s));
+    }
+    await assertSucceeds(publish(b, s));
+    const db = testEnv.authenticatedContext(OWNER).firestore();
+    const header = db.collection('workoutTemplates').doc('climbing-workout');
+    const version = header.collection('workoutTemplateVersions').doc('1');
+    const batch = db.batch();
+    batch.update(version, { publishState: 'published' });
+    batch.update(header, { currentVersion: 1, updatedBy: OWNER });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('completes an unlinked route and preserves immutable history', async () => {
+    await seedCompletion();
+    await testEnv.withSecurityRulesDisabled(async ctx => {
+      const b = {
+        ...block('climbingRoute'), grade: 'V3', color: '', gradingSystem: 'vScale',
+        targetAttempts: 3,
+      };
+      const s = {
+        ...slot(), exerciseId: 'builtin-climbing-route', exerciseName: 'Climbing Route',
+      };
+      await ctx.firestore().doc('workoutTemplates/climbing-workout/workoutTemplateVersions/1')
+        .set({ ...versionMap(b, s), publishState: 'published' });
+    });
+    const db = testEnv.authenticatedContext(ATHLETE).firestore();
+    const instance = db.collection('workoutInstances').doc('climbing-instance');
+    const saved = instance.collection('slotResults').doc('climbing-slot');
+    const batch = db.batch();
+    batch.update(instance, {
+      status: 'completed', rpe: 7, durationMinutes: 30,
+      actualsStorageFormat: 'slotResultsSubcollection', actualSlotIds: ['climbing-slot'],
+      actuals: deleteField(), updatedAt: serverTimestamp(),
+    });
+    batch.set(saved, {
+      exerciseId: 'builtin-climbing-route', mode: 'reps', slotOrder: 0,
+      attempts: 2, sent: true,
+    });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(saved.get());
+    await assertFails(saved.update({ attempts: 4 }));
+    await assertFails(saved.delete());
+  });
+
   it.each(['climbingCircuit', 'freeClimbing'])('allows athlete completion and denies history mutation: %s', async type => {
     await seedCompletion(type);
     await assertSucceeds(complete(result(type)));

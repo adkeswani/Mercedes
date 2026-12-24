@@ -366,14 +366,29 @@ class ClimbingRouteBlock extends WorkoutBlock {
   ClimbingRouteBlock({
     required super.blockId,
     required super.sortOrder,
-    required ExerciseSlot route,
+    ExerciseSlot? route,
+    String? slotId,
     required this.grade,
     this.color = '',
     this.gradingSystem,
     this.targetAttempts,
     super.title,
     super.notes,
-  }) : super(slots: [route]);
+  }) : super(slots: [
+          route ??
+              ExerciseSlot(
+                slotId: slotId ??
+                    (throw ArgumentError('A route result slotId is required')),
+                exerciseId: climbingRouteExerciseId,
+                exerciseName: 'Climbing Route',
+                sortOrder: 0,
+                mode: ExerciseMode.reps,
+              ),
+        ]) {
+    if (route != null && slotId != null && route.slotId != slotId) {
+      throw ArgumentError('Route exercise and result slot IDs must match');
+    }
+  }
 
   final String grade;
   final String color;
@@ -385,6 +400,7 @@ class ClimbingRouteBlock extends WorkoutBlock {
   WorkoutBlockType get type => WorkoutBlockType.climbingRoute;
 
   ExerciseSlot get route => slots.single;
+  bool get hasExercise => route.exerciseId != climbingRouteExerciseId;
 
   @override
   ClimbingRouteBlock copyWithSortOrder(int sortOrder) {
@@ -406,6 +422,20 @@ class ClimbingRouteBlock extends WorkoutBlock {
     super.validate();
     if (slots.length != 1) {
       throw ArgumentError('Climbing route blocks require exactly one slot');
+    }
+    if (!hasExercise &&
+        (route.exerciseVersion != 1 ||
+            route.sortOrder != 0 ||
+            route.exerciseName != 'Climbing Route' ||
+            route.mode != ExerciseMode.reps ||
+            route.sets != null ||
+            route.reps != null ||
+            route.durationSeconds != null ||
+            route.weight != null ||
+            route.restSeconds != null ||
+            route.notes != null)) {
+      throw ArgumentError(
+          'An unlinked route requires its built-in result slot');
     }
     if (grade.trim().isEmpty) {
       throw ArgumentError('grade cannot be empty');
